@@ -8,12 +8,15 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@Getter
-@Setter
 public class ItemRequest {
-
     private String name;
     private BigDecimal price;
+    private BigDecimal purchaseCost;
     private String categoryId;
     private String description;
+    private String sku;
+    private Boolean skuSuggestedByAi;
+    private Integer stockQuantity;
+    private Integer lowStockThreshold;
+    private Double gstRate;
 }

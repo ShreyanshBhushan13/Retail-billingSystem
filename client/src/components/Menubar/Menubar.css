@@ -1,31 +1,36 @@
 .navbar {
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  min-height: 64px;
+  border-bottom: 1px solid #2b3035;
 }
 
 .navbar-brand {
-    font-weight: 700;
-    font-size: 1.5rem;
+  font-weight: 700;
+  font-size: 1rem;
+  white-space: nowrap;
 }
 
 .nav-link {
-    font-weight: 500;
-    text-transform: uppercase;
-    margin-right: 1rem;
-    transition: color 0.3s;
+  font-weight: 600;
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 0.42rem 0.52rem !important;
+  margin-right: 0.15rem;
+  border-radius: 6px;
+  transition: color 0.2s, background-color 0.2s;
 }
 
 .nav-link:hover {
-    color: #ccc !important;
+  color: #ffc107 !important;
+  background-color: rgba(255, 255, 255, 0.06);
 }
 
 .nav-link.active {
-    color: #fff !important;
+  color: #fff !important;
 }
 
 .form-control {
-    border-radius: 20px 0 0 20px;
-}
-
-.btn-outline-light {
-    border-radius: 0 20px 20px 0;
+  border-radius: 6px;
 }

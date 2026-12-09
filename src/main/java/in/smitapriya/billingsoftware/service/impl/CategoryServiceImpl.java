@@ -2,13 +2,17 @@ package in.smitapriya.billingsoftware.service.impl;
 
 
 import in.smitapriya.billingsoftware.entity.CategoryEntity;
+import in.smitapriya.billingsoftware.exception.BusinessException;
+import in.smitapriya.billingsoftware.exception.ResourceNotFoundException;
 import in.smitapriya.billingsoftware.io.CategoryRequest;
 import in.smitapriya.billingsoftware.io.CategoryResponse;
 import in.smitapriya.billingsoftware.repository.CategoryRepository;
 import in.smitapriya.billingsoftware.repository.ItemRepository;
 import in.smitapriya.billingsoftware.service.CategoryService;
 import in.smitapriya.billingsoftware.service.FileUploadService;
+import in.smitapriya.billingsoftware.service.ImageResolverService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,6 +33,10 @@ public class CategoryServiceImpl implements CategoryService {
     private final CategoryRepository categoryRepository;
     private final FileUploadService fileUploadService;
     private final ItemRepository itemRepository;
+    private final ImageResolverService imageResolverService;
+
+    @Value("${app.base-url:http://localhost:8080}")
+    private String appBaseUrl;
 
 //    @Override
 //    public CategoryResponse add(CategoryRequest request, MultipartFile file) {
@@ -43,12 +51,18 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public CategoryResponse add(CategoryRequest request, MultipartFile file) {
         try {
-            String fileName = UUID.randomUUID().toString() + "." +StringUtils.getFilenameExtension(file.getOriginalFilename());
-            Path uploadPath = Paths.get("uploads").toAbsolutePath().normalize();
-            Files.createDirectories(uploadPath);
-            Path targetLocation = uploadPath.resolve(fileName);
-            Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
-            String imgUrl = "http://localhost:8080/uploads/" + fileName;
+            String imgUrl;
+            if (file != null && !file.isEmpty()) {
+                String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+                String fileName = UUID.randomUUID() + (ext != null && !ext.isBlank() ? "." + ext : ".png");
+                Path uploadPath = Paths.get("uploads").toAbsolutePath().normalize();
+                Files.createDirectories(uploadPath);
+                Path targetLocation = uploadPath.resolve(fileName);
+                Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+                imgUrl = appBaseUrl + "/uploads/" + fileName;
+            } else {
+                imgUrl = imageResolverService.resolveCategoryImageUrl(request.getName(), request.getBgColor());
+            }
 
             CategoryEntity newCategory = convertToEntity(request);
             newCategory.setImgUrl(imgUrl);
@@ -56,7 +70,7 @@ public class CategoryServiceImpl implements CategoryService {
             return convertToResponse(newCategory);
 
         } catch (IOException e) {
-            throw new RuntimeException("File upload failed: " + e.getMessage(), e);
+            throw new BusinessException("File upload failed: " + e.getMessage());
         }
     }
 
@@ -80,16 +94,24 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public void delete(String categoryId) {
         CategoryEntity existingCategory = categoryRepository.findByCategoryId(categoryId)
-                .orElseThrow(() -> new RuntimeException("Category not found: "+categoryId));
-        String imgUrl=existingCategory.getImgUrl();
-        String fileName=imgUrl.substring(imgUrl.lastIndexOf("/")+1);
-        Path uploadPath=Paths.get("uploads").toAbsolutePath().normalize();
-        Path filePath =uploadPath.resolve(fileName);
-
-        try{
-            Files.deleteIfExists(filePath);
-        }catch (IOException e){
-            e.printStackTrace();
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found: " + categoryId));
+        Integer itemCount = itemRepository.countByCategoryId(existingCategory.getId());
+        if (itemCount != null && itemCount > 0) {
+            throw new BusinessException("Cannot delete category '" + existingCategory.getName()
+                    + "' because it still has " + itemCount + " item(s). Delete those items first.");
+        }
+        String imgUrl = existingCategory.getImgUrl();
+        if (imgUrl != null && imgUrl.contains("/uploads/")) {
+            String fileName = imgUrl.substring(imgUrl.lastIndexOf("/") + 1);
+            if (!fileName.startsWith("auto-")) {
+                Path uploadPath = Paths.get("uploads").toAbsolutePath().normalize();
+                Path filePath = uploadPath.resolve(fileName);
+                try {
+                    Files.deleteIfExists(filePath);
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }
         }
         categoryRepository.delete(existingCategory);
     }

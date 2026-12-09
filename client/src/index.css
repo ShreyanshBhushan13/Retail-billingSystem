@@ -1,8 +1,27 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
 
-*{
-  box-sizing:border-box;
-  padding:0;
-  margin:0;
-  font-family:'Outfit',sans-serif !important;
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background-color: #212529;
+}
+
+.bg-dark::placeholder,
+.form-control.bg-dark::placeholder,
+textarea.bg-dark::placeholder {
+  color: #9ca3af !important;
+  opacity: 1 !important;
+}
+
+.form-control.bg-dark:focus,
+.form-select.bg-dark:focus {
+  background-color: #1a1e21 !important;
+  color: #f8f9fa !important;
+  border-color: #ffc107 !important;
+  box-shadow: 0 0 0 0.2rem rgba(255, 193, 7, 0.2) !important;
 }

@@ -2,13 +2,18 @@ package in.smitapriya.billingsoftware.controller;
 
 import in.smitapriya.billingsoftware.io.OrderRequest;
 import in.smitapriya.billingsoftware.io.OrderResponse;
+import in.smitapriya.billingsoftware.io.RefundRequest;
 import in.smitapriya.billingsoftware.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/orders")
@@ -18,32 +23,44 @@ public class OrderController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse createOrder(@RequestBody OrderRequest request){
+    public OrderResponse createOrder(@RequestBody OrderRequest request) {
         return orderService.createOrder(request);
     }
 
     @DeleteMapping("/{orderId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteOrder(@PathVariable String orderId){
+    public void deleteOrder(@PathVariable String orderId) {
         orderService.deleteOrder(orderId);
     }
+
+    @PostMapping("/{orderId}/refund")
+    public OrderResponse refundOrder(@PathVariable String orderId,
+                                     @RequestBody(required = false) RefundRequest request) {
+        return orderService.refundOrder(orderId, request != null ? request.getReason() : null);
+    }
+
     @GetMapping("/latest")
-    public Page<OrderResponse> getOrders(@RequestParam(required = false, defaultValue = "0") int pageNo , @RequestParam(required = false, defaultValue = "5") int pageSize,@RequestParam String sortBy,@RequestParam String orderBy, @RequestParam(required = false) String searchValue){
+    public Page<OrderResponse> getOrders(
+            @RequestParam(required = false, defaultValue = "0") int pageNo,
+            @RequestParam(required = false, defaultValue = "10") int pageSize,
+            @RequestParam(required = false, defaultValue = "createdAt") String sortBy,
+            @RequestParam(required = false, defaultValue = "desc") String orderBy,
+            @RequestParam(required = false) String searchValue,
+            @RequestParam(required = false) String paymentMethod,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
 
-        Sort sort=null;
-        if(orderBy.equalsIgnoreCase("ASC")){
-            sort=Sort.by(sortBy).ascending();
-        }
-        else{
-            sort=Sort.by(sortBy).descending();
-        }
-        PageRequest pageable=PageRequest.of(pageNo ,pageSize,sort);
-//        return  orderService.getOrders(pageable, searchByItemName);
-        return  orderService.getOrders(pageable, searchValue);
+        Sort sort = "ASC".equalsIgnoreCase(orderBy)
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+        PageRequest pageable = PageRequest.of(pageNo, pageSize, sort);
+        return orderService.getOrders(pageable, searchValue, paymentMethod, status, fromDate, toDate);
     }
+
     @PostMapping("/summarize")
-    public String summarizeOrders(){
-        return orderService.summarizeOrders();
+    public Map<String, Object> summarizeOrders(@RequestBody(required = false) Map<String, String> body) {
+        String lang = body != null ? body.get("language") : null;
+        return orderService.summarizeOrdersStructured(lang);
     }
-
 }

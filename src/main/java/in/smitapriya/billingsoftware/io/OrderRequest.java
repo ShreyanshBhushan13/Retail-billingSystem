@@ -19,16 +19,20 @@ public class OrderRequest {
     private Double tax;
     private Double grandTotal;
     private String paymentMethod;
+    private String promoCode;
+    private Integer loyaltyPointsToRedeem;
+    private Double cashAmount;
+    private Double upiAmount;
+    private Double cashTendered;
 
     @Builder
     @AllArgsConstructor
     @NoArgsConstructor
-    @Data //getters, setters, toString, equals, hashCode aur required constructors generate kar deta hai.
-    public static class OrderItemRequest{
-         private String itemId;
-         private String name;
-         private Double price;
-         private Integer quantity;
-
+    @Data
+    public static class OrderItemRequest {
+        private String itemId;
+        private String name;
+        private Double price;
+        private Integer quantity;
     }
 }

@@ -1,4 +1,7 @@
-import axios from "axios";
-export const fetchDashboardData = async () =>{
-    return await axios.get('http://localhost:8080/dashboard',{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+import apiClient from "./apiClient";
+
+export const fetchDashboardData = async (year) => {
+  return await apiClient.get("/dashboard", {
+    params: year ? { year } : {},
+  });
 };

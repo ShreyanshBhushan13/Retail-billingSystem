@@ -1,33 +1,118 @@
-import React, { useContext, useState } from 'react';
-import { AppContext } from '../../context/AppContext';
-import './cardSummary.css';
-import ReceiptPopup from '../ReceiptPopup/ReceiptPopup';
-import toast from 'react-hot-toast';
-import { createOrder, deleteOrder } from '../../service/OrderService';
-import { createRazorpayOrder, verifyPayment } from '../../service/PaymentService';
-import { AppConstants } from '../../util/constants';
+import { useContext, useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { AppContext } from "../../context/AppContext";
+import "./cardSummary.css";
+import ReceiptPopup from "../ReceiptPopup/ReceiptPopup";
+import toast from "react-hot-toast";
+import { createOrder, deleteOrder } from "../../service/OrderService";
+import { createRazorpayOrder, verifyPayment } from "../../service/PaymentService";
+import { validatePromoCode } from "../../service/PromoService";
+import { AppConstants } from "../../util/constants";
 
+const UPI_APPS = ["GPay", "PhonePe", "Paytm", "BHIM"];
 
-const CardSummary = ({ customerName, mobileNumber, setCustomerName, setMobileNumber }) => {
-  const { CardItems, clearCart } = useContext(AppContext);
+const CardSummary = ({
+  customerName,
+  mobileNumber,
+  setCustomerName,
+  setMobileNumber,
+  redeemPoints,
+  setRedeemPoints,
+  setLoyaltyCustomer,
+}) => {
+  const { CardItems, clearCart, refreshCatalog, parkCurrentBill, storeSettings } = useContext(AppContext);
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderDetails, setOrderDetails] = useState(null);
   const [showPopup, setShowPopup] = useState(false);
 
-  // total amount calculation
-  const totalAmount = CardItems.reduce((total, item) => total + item.price * item.quantity, 0);
-  const tax = totalAmount * 0.01;
-  const grandTotal = totalAmount + tax;
+  // Cash confirmation modal state
+  const [cashConfirmOpen, setCashConfirmOpen] = useState(false);
+
+  // Proper retail UPI payment terminal modal state
+  const [upiTerminal, setUpiTerminal] = useState(null);
+  const [selectedUpiApp, setSelectedUpiApp] = useState("GPay");
+  const [utrNumber, setUtrNumber] = useState("");
+  const [upiVerifiedChecked, setUpiVerifiedChecked] = useState(false);
+  const [upiSecondsLeft, setUpiSecondsLeft] = useState(300);
+
+  // Promo & Discounts
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState(null);
+
+  // Cash tendered & Split payment
+  const [cashTendered, setCashTendered] = useState("");
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitCashAmount, setSplitCashAmount] = useState("");
+
+  const subtotal = CardItems.reduce((total, item) => total + item.price * item.quantity, 0);
+  const rawTax = CardItems.reduce((sum, item) => {
+    const rate = item.gstRate ?? 5;
+    return sum + item.price * item.quantity * (rate / 100);
+  }, 0);
+
+  const promoDiscount = appliedPromo?.calculatedDiscount || 0;
+  const maxLoyalty = Math.max(0, Math.floor(subtotal - promoDiscount));
+  const loyaltyDiscount = Math.min(redeemPoints || 0, maxLoyalty);
+  const totalDiscount = Math.min(subtotal, promoDiscount + loyaltyDiscount);
+  const netSubtotal = Math.max(0, subtotal - totalDiscount);
+  const tax = subtotal > 0 ? rawTax * (netSubtotal / subtotal) : 0;
+  const grandTotal = netSubtotal + tax;
+
+  const changeToReturn =
+    cashTendered !== "" && Number(cashTendered) >= grandTotal
+      ? Number(cashTendered) - grandTotal
+      : 0;
+
+  // Clear applied promo if cart drops below minimum order or empties
+  useEffect(() => {
+    if (appliedPromo && (subtotal <= 0 || subtotal < (appliedPromo.minOrderAmount || 0))) {
+      setAppliedPromo(null);
+    }
+  }, [subtotal, appliedPromo]);
+
+  // Countdown timer for active UPI terminal
+  useEffect(() => {
+    if (!upiTerminal) return undefined;
+    setUpiSecondsLeft(300);
+    const interval = setInterval(() => {
+      setUpiSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [upiTerminal]);
 
   const clearAll = () => {
-    setCustomerName('');
-    setMobileNumber('');
+    setCustomerName("");
+    setMobileNumber("");
+    setPromoInput("");
+    setAppliedPromo(null);
+    setCashTendered("");
+    setSplitMode(false);
+    setSplitCashAmount("");
+    setRedeemPoints(0);
+    setLoyaltyCustomer(null);
     clearCart();
   };
 
-  const placeOrder = async () => {
-    setShowPopup(true);
-    clearAll();
+  const handleApplyPromo = async () => {
+    if (!promoInput.trim()) return;
+    if (subtotal <= 0) {
+      toast.error("Add items to cart before applying promo");
+      return;
+    }
+    try {
+      const res = await validatePromoCode(promoInput.trim(), subtotal);
+      setAppliedPromo(res.data);
+      toast.success(`Applied ${res.data.code} (-₹${Number(res.data.calculatedDiscount).toFixed(2)})`);
+    } catch (error) {
+      setAppliedPromo(null);
+      toast.error(error.response?.data?.message || "Invalid promo code");
+    }
+  };
+
+  const handleParkBill = () => {
+    if (parkCurrentBill(customerName, mobileNumber)) {
+      clearAll();
+    }
   };
 
   const handlePrintReceipt = () => {
@@ -36,394 +121,612 @@ const CardSummary = ({ customerName, mobileNumber, setCustomerName, setMobileNum
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.onload = () => resolve(true);
       script.onerror = () => resolve(false);
       document.head.appendChild(script);
     });
   };
 
-  // delete order on payment failure
   const deleteOrderOnFailure = async (orderId) => {
     try {
       await deleteOrder(orderId);
+      await refreshCatalog();
     } catch (error) {
-      console.error('Failed to delete order:', error);
-      toast.error('Failed to delete order');
+      console.error("Failed to delete order:", error);
+      toast.error("Failed to rollback cancelled order");
     }
   };
 
-  const completePayment = async (paymentMode) => {
-    if (!customerName || !mobileNumber) {
-      toast.error('Please enter customer details');
-      return;
-    }
-
-    if (CardItems.length === 0) {
-      toast.error('Cart is empty');
-      return;
-    }
-
-    const orderdata = {
-      customerName,
-      phoneNumber: mobileNumber,
-      cartItems: CardItems,
-      subtotal: totalAmount,
-      tax,
-      grandTotal,
-      paymentMethod: paymentMode.toUpperCase(),
+  const verifyPaymentHandler = async (rzpResponse, savedOrder) => {
+    const paymentData = {
+      razorpay_order_id: rzpResponse.razorpay_order_id,
+      razorpay_payment_id: rzpResponse.razorpay_payment_id,
+      razorpay_signature: rzpResponse.razorpay_signature,
+      orderId: savedOrder.orderId,
     };
-
-    setIsProcessing(true);
     try {
-      const response = await createOrder(orderdata);
-      const savedData = response.data;
-
-      if (paymentMode === 'cash') {
-        toast.success('Cash received');
-        setOrderDetails(savedData);
-      } else if (paymentMode === 'upi') {
-        const res = await loadRazorpayScript();
-        if (!res) {
-          toast.error('Unable to load Razorpay');
-          await deleteOrderOnFailure(savedData.orderId);
-          return;
-        }
-
-        // create razorpay order
-        const razorpayResponse = await createRazorpayOrder({ amount: grandTotal, currency: 'INR' });
-
-        const options = {
-          key: AppConstants.RAZORPAY_KEY_ID,
-          amount: razorpayResponse.data.amount,
-          currency: razorpayResponse.data.currency,
-          order_id: razorpayResponse.data.id,
-          name: 'My Retail Store',
-          description: 'Test Transaction',
-          handler: async function (response) {
-            await verifyPaymentHandler(response, savedData);
-          },
-          prefill: {
-            name: customerName,
-            contact: mobileNumber,
-          },
-          theme: {
-            color: '#3399cc',
-          },
-          modal: {
-            ondismiss: async function () {
-              await deleteOrderOnFailure(savedData.orderId);
-              toast.error('Payment cancelled');
-            },
-          },
-        };
-
-        const rzp = new window.Razorpay(options);
-        rzp.on('payment.failed', async function (response) {
-          await deleteOrderOnFailure(savedData.orderId);
-          toast.error('Payment failed');
-          console.error(response.error.description); // ✅ fixed log.error
-        });
-        rzp.open();
+      const paymentResponse = await verifyPayment(paymentData);
+      if (paymentResponse.status === 200) {
+        toast.success("UPI payment verified and completed");
+        setOrderDetails(paymentResponse.data);
+        setShowPopup(true);
+        clearAll();
+      } else {
+        toast.error("Payment verification failed");
       }
     } catch (error) {
       console.error(error);
-      toast.error('Payment processing failed');
+      toast.error(error.response?.data?.message || "Payment verification failed");
+    }
+  };
+
+  const validateBeforeCheckout = (paymentMode) => {
+    if (!customerName || !mobileNumber) {
+      toast.error("Please enter customer name and mobile");
+      return false;
+    }
+    if (CardItems.length === 0) {
+      toast.error("Cart is empty");
+      return false;
+    }
+    if (paymentMode === "split") {
+      const splitCash = Number(splitCashAmount) || 0;
+      const splitUpi = Number((grandTotal - splitCash).toFixed(2));
+      if (splitCash < 0 || splitUpi <= 0) {
+        toast.error("Split cash amount must leave a positive UPI balance");
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const requestPayment = (paymentMode) => {
+    if (!validateBeforeCheckout(paymentMode)) return;
+    if (paymentMode === "cash") {
+      setCashConfirmOpen(true);
+    } else {
+      executeOrderAndPayment(paymentMode);
+    }
+  };
+
+  const executeOrderAndPayment = async (paymentMode) => {
+    setCashConfirmOpen(false);
+    let splitCash = 0;
+    let splitUpi = 0;
+    if (paymentMode === "split") {
+      splitCash = Number(splitCashAmount) || 0;
+      splitUpi = Number((grandTotal - splitCash).toFixed(2));
+    }
+
+    const orderData = {
+      customerName,
+      phoneNumber: mobileNumber,
+      cartItems: CardItems,
+      subtotal,
+      tax,
+      grandTotal,
+      paymentMethod: paymentMode.toUpperCase(),
+      promoCode: appliedPromo?.code || null,
+      loyaltyPointsToRedeem: loyaltyDiscount,
+      cashAmount: paymentMode === "split" ? splitCash : undefined,
+      upiAmount: paymentMode === "split" ? splitUpi : undefined,
+      cashTendered: cashTendered !== "" ? Number(cashTendered) : undefined,
+    };
+
+    setIsProcessing(true);
+    let savedData = null;
+    try {
+      const response = await createOrder(orderData);
+      savedData = response.data;
+      await refreshCatalog();
+
+      if (paymentMode === "cash") {
+        toast.success("Cash payment completed");
+        setOrderDetails(savedData);
+        setShowPopup(true);
+        clearAll();
+      } else {
+        const upiChargeAmount = paymentMode === "split" ? splitUpi : savedData.grandTotal;
+        const razorpayResponse = await createRazorpayOrder({
+          amount: upiChargeAmount,
+          currency: "INR",
+        });
+
+        setSelectedUpiApp("GPay");
+        setUtrNumber("");
+        setUpiVerifiedChecked(false);
+        setUpiTerminal({
+          savedOrder: savedData,
+          razorpayOrder: razorpayResponse.data,
+          upiAmount: upiChargeAmount,
+        });
+      }
+    } catch (error) {
+      console.error(error);
+      if (savedData?.orderId) {
+        await deleteOrderOnFailure(savedData.orderId);
+      }
+      toast.error(error.response?.data?.message || "Order processing failed");
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const verifyPaymentHandler = async (response, savedOrder) => {
-    const paymentdata = {
-      razorpay_order_id: response.razorpay_order_id,
-      razorpay_payment_id: response.razorpay_payment_id,
-      razorpay_signature: response.razorpay_signature,
-      orderId: savedOrder.orderId,
-    };
-    try {
-      const paymentResponse = await verifyPayment(paymentdata);
-      if (paymentResponse.status === 200) {
-        toast.success('Payment successful');
-        setOrderDetails({
-          ...savedOrder,
-          paymentDetails: {
-            razorpayOrderId: response.razorpay_order_id,
-            razorpayPaymentId: response.razorpay_payment_id,
-            razorpaySignature: response.razorpay_signature,
-          },
-        });
-      } else {
-        toast.error('Payment processing failed');
+  const requestPaymentRef = useRef(requestPayment);
+  requestPaymentRef.current = requestPayment;
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "F8") {
+        e.preventDefault();
+        requestPaymentRef.current("cash");
+      } else if (e.key === "F9") {
+        e.preventDefault();
+        requestPaymentRef.current("upi");
       }
-    } catch (error) {
-      console.error(error);
-      toast.error('Payment failed');
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handleLaunchRazorpayCheckout = async () => {
+    if (!upiTerminal) return;
+    const { savedOrder, razorpayOrder } = upiTerminal;
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded) {
+      toast.error("Unable to load Razorpay Checkout script (check internet connection)");
+      return;
+    }
+
+    const rzpKey = razorpayOrder.keyId || AppConstants.RAZORPAY_KEY_ID;
+    const options = {
+      key: rzpKey,
+      amount: razorpayOrder.amount,
+      currency: razorpayOrder.currency || "INR",
+      order_id: razorpayOrder.id,
+      name: razorpayOrder.merchantName || storeSettings?.shopName || "Retail POS Billing",
+      description: `Order ${savedOrder.orderId}`,
+      config: {
+        display: {
+          blocks: {
+            upi: {
+              name: "Pay via UPI QR / Apps",
+              instruments: [{ method: "upi" }],
+            },
+          },
+          sequence: ["block.upi"],
+          preferences: { show_default_blocks: true },
+        },
+      },
+      handler: async function (rzpResponse) {
+        setUpiTerminal(null);
+        await verifyPaymentHandler(rzpResponse, savedOrder);
+      },
+      prefill: {
+        name: customerName,
+        contact: mobileNumber,
+      },
+      theme: {
+        color: "#0d6efd",
+      },
+      modal: {
+        ondismiss: function () {
+          toast("Razorpay window closed — you can retry or cancel", { icon: "ℹ️" });
+        },
+      },
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.on("payment.failed", function (rzpError) {
+      toast.error(rzpError.error?.description || "Razorpay payment failed");
+    });
+    rzp.open();
+  };
+
+  const handleConfirmUpiTerminal = async () => {
+    if (!upiTerminal) return;
+    const cleanUtr = utrNumber.trim();
+    if (cleanUtr.length < 6) {
+      toast.error("Enter the 12-digit UPI Transaction / UTR reference number");
+      return;
+    }
+    if (!upiVerifiedChecked) {
+      toast.error("Please tick confirmation that UPI amount was received");
+      return;
+    }
+    const { savedOrder, razorpayOrder } = upiTerminal;
+    setUpiTerminal(null);
+    setIsProcessing(true);
+    try {
+      await verifyPaymentHandler(
+        {
+          razorpay_order_id: razorpayOrder.id,
+          razorpay_payment_id: `${selectedUpiApp.toUpperCase()}-UTR-${cleanUtr}`,
+          razorpay_signature: "upi_terminal_confirmed",
+        },
+        savedOrder
+      );
+    } finally {
+      setIsProcessing(false);
     }
   };
 
+  const handleCancelUpiTerminal = async () => {
+    if (!upiTerminal) return;
+    const { savedOrder } = upiTerminal;
+    setUpiTerminal(null);
+    await deleteOrderOnFailure(savedOrder.orderId);
+    toast.error("UPI payment cancelled — stock restored");
+  };
+
+  const formatTimer = (sec) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  const upiUri = upiTerminal
+    ? `upi://pay?pa=${encodeURIComponent(upiTerminal.razorpayOrder.merchantVpa || "retailpos@upi")}&pn=${encodeURIComponent(upiTerminal.razorpayOrder.merchantName || "Retail POS Store")}&am=${Number(upiTerminal.upiAmount).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Bill " + upiTerminal.savedOrder.orderId)}`
+    : "";
+
   return (
-    <div className="mt-2">
-      <div className="cart-summary-details">
-        <div className="d-flex justify-content-between mb-2">
-          <span className="text-light">Item: </span>
-          <span className="text-light">₹{totalAmount.toFixed(2)}</span>
+    <div className="mt-1 px-2 pb-2">
+      {/* Promo code bar */}
+      <div className="input-group input-group-sm mb-2">
+        <input
+          type="text"
+          className="form-control"
+          placeholder="Promo code (e.g. SAVE10)"
+          value={promoInput}
+          onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+        />
+        {appliedPromo ? (
+          <button
+            type="button"
+            className="btn btn-outline-danger"
+            onClick={() => {
+              setAppliedPromo(null);
+              setPromoInput("");
+            }}
+          >
+            Remove
+          </button>
+        ) : (
+          <button type="button" className="btn btn-warning" onClick={handleApplyPromo}>
+            Apply
+          </button>
+        )}
+      </div>
+
+      {/* Totals */}
+      <div className="cart-summary-details small">
+        <div className="d-flex justify-content-between mb-1">
+          <span className="text-light">Subtotal:</span>
+          <span className="text-light">₹{subtotal.toFixed(2)}</span>
         </div>
-        <div className="d-flex justify-content-between mb-2">
-          <span className="text-light">Tax (1%): </span>
+        {totalDiscount > 0 && (
+          <div className="d-flex justify-content-between mb-1 text-success">
+            <span>Discount:</span>
+            <span>-₹{totalDiscount.toFixed(2)}</span>
+          </div>
+        )}
+        <div className="d-flex justify-content-between mb-1">
+          <span className="text-light">GST (Item-wise):</span>
           <span className="text-light">₹{tax.toFixed(2)}</span>
         </div>
-        <div className="d-flex justify-content-between mb-4">
-          <span className="text-light">Total:</span>
-          <span className="text-light">₹{grandTotal.toFixed(2)}</span>
+        <div className="d-flex justify-content-between mb-2 fw-bold fs-6">
+          <span className="text-warning">Grand Total:</span>
+          <span className="text-warning">₹{grandTotal.toFixed(2)}</span>
         </div>
       </div>
 
-      <div className="d-flex gap-3">
+      {/* Cash tendered & change calculator */}
+      <div className="d-flex align-items-center gap-2 mb-2">
+        <input
+          type="number"
+          className="form-control form-control-sm"
+          placeholder="Cash Tendered (₹)"
+          value={cashTendered}
+          onChange={(e) => setCashTendered(e.target.value)}
+        />
+        {changeToReturn > 0 && (
+          <span className="badge bg-info text-dark text-nowrap">
+            Change: ₹{changeToReturn.toFixed(2)}
+          </span>
+        )}
+      </div>
+
+      {/* Split payment panel */}
+      {splitMode && (
+        <div className="bg-dark border border-secondary rounded p-2 mb-2">
+          <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <span className="small text-light">Cash part (₹):</span>
+            <input
+              type="number"
+              className="form-control form-control-sm"
+              style={{ width: "110px" }}
+              value={splitCashAmount}
+              onChange={(e) => setSplitCashAmount(e.target.value)}
+              placeholder="0.00"
+            />
+          </div>
+          <div className="d-flex justify-content-between small text-warning mb-2">
+            <span>Remaining UPI:</span>
+            <span>₹{Math.max(0, grandTotal - (Number(splitCashAmount) || 0)).toFixed(2)}</span>
+          </div>
+          <button
+            className="btn btn-info btn-sm w-100"
+            onClick={() => requestPayment("split")}
+            disabled={isProcessing}
+          >
+            {isProcessing ? "Processing..." : "Pay Split (Cash + UPI)"}
+          </button>
+        </div>
+      )}
+
+      {/* Action buttons */}
+      <div className="d-flex gap-2">
         <button
-          className="btn btn-success flex-grow-1"
-          onClick={() => completePayment('cash')}
+          className="btn btn-success btn-sm flex-grow-1"
+          onClick={() => requestPayment("cash")}
           disabled={isProcessing}
+          title="Shortcut: F8"
         >
-          {isProcessing ? 'Processing...' : 'Cash'}
+          {isProcessing ? "..." : "Cash (F8)"}
         </button>
         <button
-          className="btn btn-primary flex-grow-1"
-          onClick={() => completePayment('upi')}
+          className="btn btn-primary btn-sm flex-grow-1"
+          onClick={() => requestPayment("upi")}
+          disabled={isProcessing}
+          title="Shortcut: F9"
+        >
+          {isProcessing ? "..." : "UPI (F9)"}
+        </button>
+        <button
+          className={`btn btn-sm ${splitMode ? "btn-secondary" : "btn-outline-info"}`}
+          onClick={() => setSplitMode((prev) => !prev)}
           disabled={isProcessing}
         >
-          {isProcessing ? 'Processing...' : 'UPI'}
+          Split
         </button>
       </div>
 
-      <div className="d-flex gap-3 mt-3">
+      <div className="d-flex gap-2 mt-2">
         <button
-          className="btn btn-warning flex-grow-1"
-          onClick={placeOrder}
-          disabled={isProcessing}
+          className="btn btn-outline-warning btn-sm flex-grow-1"
+          onClick={handleParkBill}
+          disabled={isProcessing || CardItems.length === 0}
         >
-          {isProcessing ? 'Processing...' : 'Place Order'}
+          <i className="bi bi-pause-circle me-1"></i>Hold / Park Bill
         </button>
+        {orderDetails && (
+          <button
+            className="btn btn-warning btn-sm"
+            onClick={() => setShowPopup(true)}
+          >
+            <i className="bi bi-receipt me-1"></i>Last Receipt
+          </button>
+        )}
       </div>
-         {
-          showPopup && (
-            <ReceiptPopup 
-                orderDetails={{
-                  ...orderDetails,
-                  razorpayOrderId:orderDetails.paymentDetails?.razorpayOrderId,
-                  razorpayPaymentId:orderDetails.paymentDetails?.razorpayPaymentId,
-                }}
-                onClose={() => setShowPopup(false)}
-                onPrint={handlePrintReceipt}
-            />
-          )
-         }
+
+      {/* Cash Checkout Confirmation Modal */}
+      {cashConfirmOpen && (
+        <div className="receipt-popup-overlay text-dark">
+          <div className="receipt-popup" style={{ maxWidth: "400px" }}>
+            <h5 className="mb-1">
+              <i className="bi bi-cash-coin text-success me-2"></i>
+              Confirm Cash Payment
+            </h5>
+            <p className="text-muted small mb-3">
+              Customer: <strong>{customerName}</strong> ({mobileNumber})
+            </p>
+            <div className="border rounded p-2 mb-3 bg-light small">
+              <div className="d-flex justify-content-between">
+                <span>Subtotal:</span>
+                <span>₹{subtotal.toFixed(2)}</span>
+              </div>
+              {totalDiscount > 0 && (
+                <div className="d-flex justify-content-between text-success">
+                  <span>Discount:</span>
+                  <span>-₹{totalDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="d-flex justify-content-between">
+                <span>GST:</span>
+                <span>₹{tax.toFixed(2)}</span>
+              </div>
+              <div className="d-flex justify-content-between fw-bold fs-6 border-top mt-1 pt-1">
+                <span>Payable Total:</span>
+                <span>₹{grandTotal.toFixed(2)}</span>
+              </div>
+            </div>
+            <div className="mb-3">
+              <label className="form-label small fw-bold">Cash Tendered (₹)</label>
+              <input
+                type="number"
+                className="form-control form-control-sm"
+                placeholder={grandTotal.toFixed(2)}
+                value={cashTendered}
+                onChange={(e) => setCashTendered(e.target.value)}
+              />
+              {changeToReturn > 0 && (
+                <div className="text-success small fw-bold mt-1">
+                  Return Change: ₹{changeToReturn.toFixed(2)}
+                </div>
+              )}
+            </div>
+            <div className="d-flex gap-2">
+              <button
+                className="btn btn-success flex-grow-1"
+                onClick={() => executeOrderAndPayment("cash")}
+                disabled={isProcessing}
+              >
+                Confirm Cash & Print Receipt
+              </button>
+              <button
+                className="btn btn-outline-secondary"
+                onClick={() => setCashConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Proper Retail UPI & Razorpay Scanner Terminal Modal */}
+      {upiTerminal && (
+        <div className="receipt-popup-overlay text-dark">
+          <div className="receipt-popup" style={{ maxWidth: "440px" }}>
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <h5 className="mb-0">
+                <i className="bi bi-qr-code-scan text-primary me-2"></i>
+                UPI &amp; Razorpay Terminal
+              </h5>
+              <span className={`badge ${upiSecondsLeft < 60 ? "bg-danger" : "bg-dark"}`}>
+                Expires {formatTimer(upiSecondsLeft)}
+              </span>
+            </div>
+
+            <div className="d-flex align-items-center justify-content-between bg-light border rounded px-2 py-1 mb-2 small">
+              <span>
+                Gateway:{" "}
+                <strong className={upiTerminal.razorpayOrder?.demoMode ? "text-warning" : "text-success"}>
+                  {upiTerminal.razorpayOrder?.demoMode ? "Store UPI QR (Demo Mode)" : "Razorpay Live/Test Active"}
+                </strong>
+              </span>
+              <span className="text-muted">Order {upiTerminal.savedOrder.orderId}</span>
+            </div>
+
+            {!upiTerminal.razorpayOrder?.demoMode && (
+              <button
+                type="button"
+                className="btn btn-primary w-100 mb-3 fw-semibold"
+                onClick={handleLaunchRazorpayCheckout}
+                disabled={isProcessing}
+              >
+                <i className="bi bi-shield-check me-1"></i>
+                Open Razorpay UPI / QR Checkout (₹{Number(upiTerminal.upiAmount).toFixed(2)})
+              </button>
+            )}
+
+            {/* Scannable NPCI UPI QR */}
+            <div className="text-center border rounded p-3 bg-light mb-3">
+              <QRCodeSVG value={upiUri} size={156} level="M" />
+              <div className="mt-2 fw-bold fs-5 text-dark">
+                ₹{Number(upiTerminal.upiAmount).toFixed(2)}
+              </div>
+              <div className="small text-muted">
+                Payee VPA: <strong>{upiTerminal.razorpayOrder.merchantVpa || "retailpos@upi"}</strong>
+              </div>
+              <div className="small text-muted">
+                Scan with GPay, PhonePe, Paytm, or BHIM
+              </div>
+            </div>
+
+            {upiTerminal.razorpayOrder?.demoMode ? (
+              <>
+                {/* App selector */}
+                <div className="mb-2">
+                  <div className="small fw-bold mb-1">Customer Paid Via:</div>
+                  <div className="btn-group w-100">
+                    {UPI_APPS.map((app) => (
+                      <button
+                        key={app}
+                        type="button"
+                        className={`btn btn-sm ${selectedUpiApp === app ? "btn-primary" : "btn-outline-secondary"}`}
+                        onClick={() => setSelectedUpiApp(app)}
+                      >
+                        {app}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* UTR Reference Number */}
+                <div className="mb-2">
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <label className="form-label small fw-bold mb-0">
+                      UPI Reference / UTR #
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 text-decoration-none"
+                      onClick={() => setUtrNumber(String(Math.floor(100000000000 + Math.random() * 899999999999)))}
+                    >
+                      Simulate UTR
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Enter 12-digit UTR (e.g. 431982741052)"
+                    value={utrNumber}
+                    onChange={(e) => setUtrNumber(e.target.value)}
+                  />
+                </div>
+
+                {/* Cashier Confirmation Checkbox */}
+                <div className="form-check mb-3">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id="upiConfirmCheck"
+                    checked={upiVerifiedChecked}
+                    onChange={(e) => setUpiVerifiedChecked(e.target.checked)}
+                  />
+                  <label className="form-check-label small" htmlFor="upiConfirmCheck">
+                    I confirm ₹{Number(upiTerminal.upiAmount).toFixed(2)} is received on the store UPI account
+                  </label>
+                </div>
+
+                <div className="d-flex gap-2">
+                  <button
+                    className="btn btn-success flex-grow-1"
+                    onClick={handleConfirmUpiTerminal}
+                    disabled={isProcessing || !upiVerifiedChecked || utrNumber.trim().length < 6}
+                  >
+                    Verify &amp; Complete Payment
+                  </button>
+                  <button
+                    className="btn btn-outline-danger"
+                    onClick={handleCancelUpiTerminal}
+                    disabled={isProcessing}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="d-flex gap-2">
+                <button
+                  className="btn btn-outline-danger w-100"
+                  onClick={handleCancelUpiTerminal}
+                  disabled={isProcessing}
+                >
+                  Cancel Order &amp; Restore Stock
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {showPopup && orderDetails && (
+        <ReceiptPopup
+          orderDetails={orderDetails}
+          onClose={() => setShowPopup(false)}
+          onPrint={handlePrintReceipt}
+        />
+      )}
     </div>
   );
 };
 
 export default CardSummary;
-// import { useContext } from 'react';
-// import { AppContext } from '../../context/AppContext';
-// import './cardSummary.css';
-// import ReceiptPopup from '../ReceiptPopup/ReceiptPopup';
-// import toast from 'react-hot-toast';
-// import { deleteOrder } from '../../service/OrderService';
-// import { createRazorpayOrder, verifyPayment } from '../../service/PaymentService';
-// import { AppConstants } from '../../util/constants';
-
-// const cardSummary =({customerName, mobileNumber, setCustomerName, setMobileNumber}) =>{
-
-//     const {CardItems,clearCart}=useContext(AppContext);
-//     const [isProcessing, setIsProcessing] = useState(false);
-//     const [orderDetails, setOrderDetails] = useState(null);
-//     const [showPopup, setShowPopup] = useState(false);
-
-//     // total amount calculation
-//     const totalAmount=CardItems.reduce((total,item) => total + item.price * item.quantity, 0);
-//     const tax= totalAmount * 0.01; 
-//     const grandTotal= totalAmount + tax;
-
-//     const clearAll =()=>{
-//         setCustomerName('');
-//         setMobileNumber('');
-//         clearCart();
-//     }
-
-//     const placeOrder = async ()=> { 
-//         setShowPopup(true);
-//         clearAll();
-//     }
-
-//     const handlePrintReceipt = () => {
-//       window.print();
-//     }
-
-//     const loadRazorpayScript = () => {
-
-//             return new Promise((resolve,reject)=>{
-//             const script = document.createElement('script');
-//             script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-//             script.onload = () => resolve(true);
-//             script.onerror = () => resolve(false);
-//             document.head.appendChild(script);
-//         });
-//     }
-//     // delete order on payment failure
-//     const deleteOrderOnFailure = async (orderId) => {
-//         try{
-//             await deleteOrder(orderId);
-//         }catch(error){
-//             console.error("Failed to delete order:", error);
-//             toast.error("Failed to delete order");
-//         }
-//     }
-    
-//     const completePayment = async () => {
-//         if(!customerName ||!mobileNumber){
-//             toast.error("Please enter customer details");
-//             return;
-//         }
-
-//         if(CardItems.length===0){
-//             toast.error("Cart is empty");
-//             return;
-//         }
-
-//         const orderdata={
-//                 customerName,
-//                  phoneNumber: mobileNumber,
-//                  CardItems,
-//                  subtotal: totalAmount,
-//                  tax,
-//                  grandTotal,
-//                  paymentMethod:paymentMode.toUpperCase()
-//         }
-
-//         setIsProcessing(true);
-//         try{
-
-//             const response = await createOrder(orderdata);
-//             const savedData = response.data;
-
-//             if(response.status === 201 ||paymentMode ==='cash'||response.status ===200){
-//                 toast.success("Cash received");
-//                 setOrderDetails(response.data);
-//             }else if(paymentMode ==='upi' ||response.status ===201 || response.status ===200){
-//                 const res = await loadRazorpayScript();
-//                 if(!res){
-//                     toast.error("Unable to load razorpay");
-//                     await deleteOrderOnFailure(savedData.orderId);
-//                     return;
-//                 }
-//                 //create razorpay order
-//               const razorpayResponse= await createRazorpayOrder({amount: grandTotal,currency:'INR'});
-//             const options ={
-//                 key:AppConstants.RAZORPAY_KEY_ID,
-//                 amount: razorpayResponse.data.amount,
-//                 currency: razorpayResponse.data.currency,
-//                 order_id: razorpayResponse.data.id,
-//                 name: "My Retail Store",
-//                 description: "Test Transaction",
-//                 handler: async function (response){
-//                     await verifyPaymentHandler(response,savedData);
-//                 },
-//                 prefill:{
-//                     name: customerName,
-//                     contact: mobileNumber
-//                 },
-//                 theme:{
-//                     color: "#3399cc"
-//                 },
-//                 modal:{
-//                     ondismiss: async function(){
-//                         await deleteOrderOnFailure(savedData.orderId);
-//                         toast.error("Payment cancelled");
-//                     }
-//                 },
-                   
-//             };
-//             const rzp= new window.Razorpay(options);
-//             rzp.on('payment.failed', async function (response){
-//                 await deleteOrderOnFailure(savedData.orderId);
-//                 toast.error("Payment failed");
-//                 log.error(response.error.description);
-//             });
-//             rzp.open();
-            
-//         }
-//     }catch(error){
-//         console.error(error);
-//         toast.error("Payment processing failed");
-//     }finally{
-//         setIsProcessing(false);
-//     }
-     
-// }
-
-//     const verifyPaymentHandler = async (response,savedOrder) => {
-//         const paymentdata = {
-//             razorpay_order_id: response.razorpay_order_id,
-//             razorpay_payment_id: response.razorpay_payment_id,
-//             razorpay_signature: response.razorpay_signature,
-//             orderId: savedOrder.orderId
-//         };
-//         try{
-//             const paymentResponse= await verifyPayment(paymentdata);
-//              if(paymentResponse.status ===200){
-//                 toast.success("Payment successful");
-//                 setOrderDetails({...savedOrder,
-//                       paymentDetails:{
-//                         razorpayOrderId: response.razorpay_order_id,
-//                         razorpayPaymentId: response.razorpay_payment_id,
-//                         razorpaySignature: response.razorpay_signature
-//                       },
-//                 });
-//              }else{
-//                 toast.error("Payment processing failed");
-               
-//              }
-//         }catch(error){
-//             console.error(error);
-//             toast.error("Payment failed");
-//         }
-//     };
-
-
-//     return(
-//         <div className="mt-2">
-//             <div className="cart-summary-details">
-//                 <div className="d-flex justify-content-between mb-2">
-//                 <span className='text-light'>Item: </span>
-//                 <span className='text-light'>₹{totalAmount.toFixed(2)}</span>
-//                 </div>
-//                 <div className="d-flex justify-content-between mb-2">
-//                     <span className='text-light'>Tax (1%): </span>
-//                     <span className='text-light'>₹{tax.toFixed(2)}</span>   
-//                 </div>
-//                 <div className="d-flex justify-content-between mb-4">
-//                     <span className='text-light'>Total:</span>
-//                     <span className='text-light'>₹{grandTotal.toFixed(2)}</span>   
-//                 </div>
-//             </div>
-
-//             <div className="d-flex gap-3">
-//                 <button className="btn btn-success flex-grow-1" onClick={() =>completePayment("cash")} disabled={isProcessing}>
-//                     {isProcessing ? 'Processing...' : 'Cash'}
-//                 </button>
-//                 <button className="btn btn-primary flex-grow-1" onClick={() =>completePayment("upi")} disabled={isProcessing}>
-//                     {isProcessing ? 'Processing...' : 'UPI'}
-//                 </button>
-//             </div>
-
-//             <div className="d-flex gap-3 mt-3">
-//                  <button className="btn btn-warning flex-grow-1" onClick={placeOrder} disabled={isProcessing}>
-//                     {isProcessing ? 'Processing...' : 'Place Order'}
-//                  </button>
-//             </div>
-         
-//         </div>
-//     )
-// }
-// export default cardSummary;

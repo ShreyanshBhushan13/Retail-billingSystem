@@ -1,0 +1,130 @@
+{
+  "info": {
+    "name": "Retail Billing POS API (with Gemini AI)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" },
+    { "key": "employeeId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Encode Password (BCrypt Helper)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"password\": \"yourPasswordHere\"\n}"
+        },
+        "url": "{{baseUrl}}/encode"
+      }
+    },
+    {
+      "name": "1. Admin Login (auto-saves token)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.token) { pm.collectionVariables.set('token', json.token); }"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@store.com\",\n  \"password\": \"admin123\"\n}"
+        },
+        "url": "{{baseUrl}}/login"
+      }
+    },
+    {
+      "name": "2. Create Employee & Assign Role",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.userId) { pm.collectionVariables.set('employeeId', json.userId); }"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Rahul Cashier\",\n  \"email\": \"rahul@store.com\",\n  \"password\": \"rahul123\",\n  \"role\": \"ROLE_USER\"\n}"
+        },
+        "url": "{{baseUrl}}/admin/register"
+      }
+    },
+    {
+      "name": "3. Update Employee Role",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"role\": \"ROLE_ADMIN\"\n}"
+        },
+        "url": "{{baseUrl}}/admin/users/{{employeeId}}/role"
+      }
+    },
+    {
+      "name": "4. List All Users",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/admin/users"
+      }
+    },
+    {
+      "name": "5. List Items (with Stock & SKU)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/items"
+      }
+    },
+    {
+      "name": "6. Dashboard Analytics",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/dashboard"
+      }
+    },
+    {
+      "name": "7. Ask Gemini Store Copilot",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Which items are low on stock right now?\"\n}"
+        },
+        "url": "{{baseUrl}}/ai/ask"
+      }
+    }
+  ]
+}

@@ -1,13 +1,21 @@
 package in.smitapriya.billingsoftware.service;
 
+import in.smitapriya.billingsoftware.io.BulkImportResponse;
 import in.smitapriya.billingsoftware.io.ItemRequest;
 import in.smitapriya.billingsoftware.io.ItemResponse;
+import in.smitapriya.billingsoftware.io.StockReceiptLine;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 public interface ItemService {
     ItemResponse add(ItemRequest request, MultipartFile file);
+    ItemResponse updateItem(String itemId, ItemRequest request, MultipartFile file);
     List<ItemResponse> fetchItems();
     void deleteItems(String itemId);
+    ItemResponse updateStock(String itemId, Integer stockQuantity, Integer lowStockThreshold);
+    List<ItemResponse> receiveStock(List<StockReceiptLine> lines);
+    List<ItemResponse> fetchLowStockItems();
+    ItemResponse findBySku(String sku);
+    BulkImportResponse bulkImportCsv(MultipartFile file);
 }

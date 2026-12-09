@@ -1,12 +1,55 @@
-import axios from "axios";
-export const addItem= async (formData) =>{
-      return await axios.post('http://localhost:8080/admin/items', formData,{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+import apiClient from "./apiClient";
+
+export const addItem = async (formData) => {
+  return await apiClient.post("/admin/items", formData);
 };
 
-export const deleteItem= async (itemId) =>{
-      return await axios.delete(`http://localhost:8080/admin/items/${itemId}`,{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+export const updateItem = async (itemId, formData) => {
+  return await apiClient.put(`/admin/items/${itemId}`, formData);
+};
+
+export const deleteItem = async (itemId) => {
+  return await apiClient.delete(`/admin/items/${itemId}`);
 };
 
 export const fetchItems = async () => {
-  return await axios.get('http://localhost:8080/items',{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+  return await apiClient.get("/items");
+};
+
+export const fetchLowStockItems = async () => {
+  return await apiClient.get("/items/low-stock");
+};
+
+export const findItemBySku = async (sku) => {
+  return await apiClient.get(`/items/sku/${encodeURIComponent(sku)}`);
+};
+
+export const updateItemStock = async (itemId, stockQuantity, lowStockThreshold) => {
+  return await apiClient.patch(`/admin/items/${itemId}/stock`, {
+    stockQuantity,
+    lowStockThreshold,
+  });
+};
+
+export const bulkImportItemsCsv = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return await apiClient.post("/admin/items/bulk-import", formData);
+};
+
+export const aiAutofillItem = async (file, name = "", categoryName = "", language = "English") => {
+  const formData = new FormData();
+  if (file) {
+    formData.append("file", file);
+  }
+  if (name && name.trim()) {
+    formData.append("name", name.trim());
+  }
+  if (categoryName && categoryName.trim()) {
+    formData.append("categoryName", categoryName.trim());
+  }
+  if (language) {
+    formData.append("language", language);
+  }
+  return await apiClient.post("/admin/items/ai-autofill", formData);
 };

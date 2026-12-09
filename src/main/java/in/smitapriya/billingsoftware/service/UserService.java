@@ -9,5 +9,6 @@ public interface UserService {
     UserResponse createUser(UserRequest request);
     String getUserRole(String email);
     List<UserResponse> readUsers();
+    UserResponse updateUserRole(String id, String role);
     void deleteUser(String id);
 }

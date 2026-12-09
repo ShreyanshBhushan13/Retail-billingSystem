@@ -16,29 +16,42 @@ import java.sql.Timestamp;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-
 public class ItemEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     @Column(name = "item_id", unique = true)
     private String itemId;
+
     private String name;
     private BigDecimal price;
+    private BigDecimal purchaseCost;
     private String description;
+
+    @Column(unique = true)
+    private String sku;
+
+    @Builder.Default
+    private Integer stockQuantity = 0;
+
+    @Builder.Default
+    private Integer lowStockThreshold = 5;
+
+    @Builder.Default
+    private Double gstRate = 5.0;
+
     @CreationTimestamp
     @Column(updatable = false)
     private Timestamp createdAt;
+
     @UpdateTimestamp
     private Timestamp updatedAt;
+
     private String imgUrl;
+
     @ManyToOne
-    @JoinColumn(name="category_id",nullable = false)
-    //Table me category_id naam ka foreign key banega aur product bina category ke save nahi ho sakta.
-
+    @JoinColumn(name = "category_id", nullable = false)
     @OnDelete(action = OnDeleteAction.RESTRICT)
-    //Agar Category use ho rahi hai
-    //To us Category ko delete nahi kar sakte
-    private CategoryEntity category;//many items belong to one category
-
+    private CategoryEntity category;
 }

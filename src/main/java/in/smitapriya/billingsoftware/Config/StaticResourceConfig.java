@@ -9,11 +9,9 @@ import java.nio.file.Paths;
 @Configuration
 public class StaticResourceConfig implements WebMvcConfigurer {
     @Override
-    public void addResourceHandlers(ResourceHandlerRegistry registry){
-        String uploadDir=Paths.get("uploads").toAbsolutePath().toString();
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        String uploadUri = Paths.get("uploads").toAbsolutePath().normalize().toUri().toString();
         registry.addResourceHandler("/uploads/**")
-                .addResourceLocations("file:"+uploadDir+"/");
+                .addResourceLocations(uploadUri);
     }
-
 }
-//jab hame img aws pe store n krke apne laptop pe store krni ho

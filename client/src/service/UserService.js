@@ -1,14 +1,17 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
-export const addUser = async (user) =>{
-      return await axios.post('http://localhost:8080/admin/register', user,{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+export const addUser = async (user) => {
+  return await apiClient.post("/admin/register", user);
 };
 
-export const deleteUser= async (id) =>{
-      return await axios.delete(`http://localhost:8080/admin/users/${id}`,{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+export const updateUserRole = async (id, role) => {
+  return await apiClient.patch(`/admin/users/${id}/role`, { role });
+};
+
+export const deleteUser = async (id) => {
+  return await apiClient.delete(`/admin/users/${id}`);
 };
 
 export const fetchUsers = async () => {
-  return await axios.get('http://localhost:8080/admin/users',{headers: {'Authorization':`Bearer ${localStorage.getItem('token')}`}});
+  return await apiClient.get("/admin/users");
 };
-

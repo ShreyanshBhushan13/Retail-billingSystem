@@ -1,5 +1,5 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
-export const login= async (data) =>{
-    return await axios.post("http://localhost:8080/login",data);
-}
+export const login = async (data) => {
+  return await apiClient.post("/login", data);
+};

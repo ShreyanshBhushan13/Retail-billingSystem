@@ -1,33 +1,45 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
-export const latestOrder = async (pageNo = 0, pageSize = 2, searchValue = "") => {
-    return await axios.get("http://localhost:8080/orders/latest", {
-        params: {
-            pageNo,
-            pageSize,
-            sortBy: "createdAt",
-            orderBy: "desc",
-            searchValue: searchValue.trim(),
-        },
-        headers: { 'Authorization': `Bearer ${localStorage.getItem("token")}` },
-    });
-}
+export const latestOrder = async (
+  pageNo = 0,
+  pageSize = 10,
+  searchValue = "",
+  filters = {}
+) => {
+  const params = {
+    pageNo,
+    pageSize,
+    sortBy: "createdAt",
+    orderBy: "desc",
+    searchValue: searchValue.trim(),
+  };
+  if (filters.paymentMethod && filters.paymentMethod !== "ALL") {
+    params.paymentMethod = filters.paymentMethod;
+  }
+  if (filters.status && filters.status !== "ALL") {
+    params.status = filters.status;
+  }
+  if (filters.fromDate) {
+    params.fromDate = filters.fromDate;
+  }
+  if (filters.toDate) {
+    params.toDate = filters.toDate;
+  }
+  return await apiClient.get("/orders/latest", { params });
+};
 
 export const createOrder = async (order) => {
-    return await axios.post("http://localhost:8080/orders", order,{headers:{'Authorization':`Bearer ${localStorage.getItem("token")}`}});
-}
+  return await apiClient.post("/orders", order);
+};
 
 export const deleteOrder = async (orderId) => {
-    return await axios.delete(`http://localhost:8080/orders/${orderId}`,{headers:{'Authorization':`Bearer ${localStorage.getItem("token")}`}});
-}
-export const summarizeOrders = async () => {
-    return await axios.post(
-        "http://localhost:8080/orders/summarize",
-        {},
-        {
-            headers: {
-                'Authorization': `Bearer ${localStorage.getItem("token")}`
-            }
-        }
-    );
+  return await apiClient.delete(`/orders/${orderId}`);
+};
+
+export const refundOrder = async (orderId, reason) => {
+  return await apiClient.post(`/orders/${orderId}/refund`, { reason });
+};
+
+export const summarizeOrders = async (language = "English") => {
+  return await apiClient.post("/orders/summarize", { language });
 };

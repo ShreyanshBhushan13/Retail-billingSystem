@@ -1,9 +1,9 @@
 import './CategoryList.css';
 import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
-import 'bootstrap-icons/font/bootstrap-icons.css';
 import { deleteCategory } from '../../service/CategoryService';
 import { toast } from 'react-hot-toast';
+import { assets } from '../../assets/assets';
 
 const CategoryList =() =>{
     const {categories,setCategories} =useContext(AppContext)
@@ -30,11 +30,11 @@ const CategoryList =() =>{
                 }
             } catch (error) {
                 console.error(error);
-                toast.error("Unable to delete the category");
+                toast.error(error.response?.data?.message || "Unable to delete the category");
             }
             };
     return(
-        <div className="category-list-container" style ={{height:'100vh',overflowY:'auto',overflowX:'auto'}}>
+        <div className="category-list-container" style={{height:'100%',overflowY:'auto',overflowX:'hidden'}}>
                 
                   {/* search bar  */}
                 <div className="row pe-2">
@@ -60,7 +60,14 @@ const CategoryList =() =>{
                              <div className="d-flex align-items-center">
 
                                 <div style={{marginRight:'15px'}}>
-                                      <img src={category.imgUrl} alt={category.name} className='category-image' />
+                                      <img
+                                        src={category.imgUrl || assets.device}
+                                        alt={category.name}
+                                        className='category-image'
+                                        onError={(e) => {
+                                          e.currentTarget.src = assets.device;
+                                        }}
+                                      />
                                 </div>
 
                                 <div className="flex-grow-1">

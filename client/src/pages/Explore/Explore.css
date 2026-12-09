@@ -2,7 +2,7 @@
     display: flex;
     gap:20px;
     padding:20px;
-    height: calc(100vh - 5rem);
+    height: calc(100vh - 66px);
     box-sizing:border-box;
     background-color: #2C3335;
 
@@ -14,8 +14,9 @@
   padding: 16px;
   box-sizing: border-box;
   height: 100%;
+  overflow-y: auto;
   display: flex;
-  flex-direction: column; /* spelling fixed */
+  flex-direction: column;
 }
 
 .first-row {
@@ -23,10 +24,44 @@
    box-sizing: border-box;
 }
 
-.horizontal-line{
-    margin:20px 0;
-    border:0;
-    border-top: 1px solid #CCCCCC ;
+.horizontal-line {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid #495057;
+}
+
+.pos-split-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 18px;
+  margin: 4px 0;
+  cursor: row-resize;
+  user-select: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  transition: background-color 0.2s, border-color 0.2s;
+  flex-shrink: 0;
+}
+
+.pos-split-handle:hover,
+.pos-split-handle.dragging {
+  background: rgba(255, 193, 7, 0.16);
+  border-color: #ffc107;
+}
+
+.pos-split-grip {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: #9ca3af;
+}
+
+.pos-split-handle:hover .pos-split-grip,
+.pos-split-handle.dragging .pos-split-grip {
+  background: #ffc107;
 }
 
 .second-row {
@@ -36,18 +71,19 @@
 
 .right-column {
   flex: 0.3;
-  border: 1px solid #CCC; /* fixed lowercase consistency */
+  border: 1px solid #CCC;
   border-radius: 8px;
   padding: 16px;
-  height: 100%; /* fixed colon typo */
+  height: 100%;
+  overflow-y: auto;
   box-sizing: border-box;
-  display:flex;
+  display: flex;
   flex-direction: column;
 }
 
-.cart-summary-container{
-  flex: 0.3;
-  border-top: 1px solid #CCC; 
+.cart-summary-container {
+  border-top: 1px solid #CCC;
+  padding-top: 8px;
 }
 
 .cart-items-container{
@@ -55,4 +91,39 @@
    padding:12px;
    border-radius: 8px;
 
+}
+
+@media (max-width: 991.98px) {
+  .explore-container {
+    height: auto;
+    min-height: calc(100vh - 66px);
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .explore-container .left-column {
+    flex: none;
+    height: min(68vh, 620px);
+    min-height: 420px;
+    padding: 12px;
+  }
+
+  .explore-container .right-column {
+    flex: none;
+    height: auto;
+    max-height: 70vh;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .explore-container {
+    padding: 8px;
+    gap: 10px;
+  }
+
+  .explore-container .left-column {
+    min-height: 360px;
+    padding: 10px;
+  }
 }

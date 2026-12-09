@@ -1,33 +1,50 @@
 package in.smitapriya.billingsoftware.repository;
 
 import in.smitapriya.billingsoftware.entity.OrderEntity;
+import in.smitapriya.billingsoftware.io.PaymentDetails;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import org.springframework.data.domain.Pageable;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-public interface OrderEntityRepository extends JpaRepository<OrderEntity,Long> , JpaSpecificationExecutor<OrderEntity> {
-    @Query("""
-SELECT DISTINCT o FROM OrderEntity o
-JOIN o.items i
-WHERE LOWER(i.name) LIKE LOWER(CONCAT('%', :searchByItemName, '%'))
-""")
-    Page<OrderEntity>  findByItemName(@Param("searchByItemName") String searchByItemName ,Pageable pageable);
-//    Page<OrderEntity> findByCustomerNameContainingIgnoreCase(String searchValue, Pageable pageable);
-    Optional<OrderEntity> findByOrderId(String orderId);
-    List<OrderEntity> findAllByOrderByCreatedAtDesc();
-    @Query("SELECT SUM(o.grandTotal) from OrderEntity o Where DATE(o.createdAt) = :date")
-    Double sumSalesByDate(@Param("date") LocalDate date);
+public interface OrderEntityRepository extends JpaRepository<OrderEntity, Long>, JpaSpecificationExecutor<OrderEntity> {
 
-    @Query("SELECT COUNT(o) from OrderEntity o Where DATE(o.createdAt) = :date")
-    Long countByOrderDate(@Param("date") LocalDate date);
+    @Query("""
+            SELECT DISTINCT o FROM OrderEntity o
+            JOIN o.items i
+            WHERE LOWER(i.name) LIKE LOWER(CONCAT('%', :searchByItemName, '%'))
+            """)
+    Page<OrderEntity> findByItemName(@Param("searchByItemName") String searchByItemName, Pageable pageable);
+
+    Optional<OrderEntity> findByOrderId(String orderId);
+
+    Optional<OrderEntity> findByPaymentDetailsRazorpayOrderId(String razorpayOrderId);
+
+    List<OrderEntity> findAllByOrderByCreatedAtDesc();
+
+    List<OrderEntity> findByPaymentDetailsStatusAndCreatedAtBefore(
+            PaymentDetails.PaymentStatus status, LocalDateTime cutoff);
+
+    List<OrderEntity> findByCreatedAtAfterOrderByCreatedAtDesc(LocalDateTime since);
+
+    @Query("SELECT COALESCE(SUM(o.grandTotal), 0.0) FROM OrderEntity o WHERE o.createdAt >= :start AND o.createdAt < :end AND o.paymentDetails.status = 'COMPLETED'")
+    Double sumSalesBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("SELECT COUNT(o) FROM OrderEntity o WHERE o.createdAt >= :start AND o.createdAt < :end AND o.paymentDetails.status = 'COMPLETED'")
+    Long countOrdersBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("SELECT COALESCE(SUM(o.grandTotal), 0.0) FROM OrderEntity o WHERE o.paymentDetails.status = 'COMPLETED'")
+    Double sumTotalCompletedRevenue();
 
     @Query("SELECT o FROM OrderEntity o ORDER BY o.createdAt DESC")
     List<OrderEntity> findRecentOrders(Pageable pageable);
+
+    @Query("SELECT o FROM OrderEntity o WHERE o.paymentDetails.status = 'COMPLETED' ORDER BY o.createdAt ASC")
+    List<OrderEntity> findAllCompletedOrders();
 }

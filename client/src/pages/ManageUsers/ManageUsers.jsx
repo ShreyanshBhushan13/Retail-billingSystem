@@ -33,7 +33,7 @@ const ManageUsers = () =>{
       </div>
 
       <div className="right-column">
-            <UsersList users={users} setUsers={setUsers}/>
+            {loading ? <div className="p-3">Loading users...</div> : <UsersList users={users} setUsers={setUsers}/>}
       </div>
 
     </div>

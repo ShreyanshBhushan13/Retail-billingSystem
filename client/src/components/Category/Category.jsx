@@ -1,20 +1,36 @@
-import './Category.css';
+import "./Category.css";
+import { assets } from "../../assets/assets";
 
 const Category = ({ categoryName, imgUrl, numberOfItems, bgColor, isSelected, onClick }) => {
   return (
     <div
-      className="d-flex align-items-center p-3 rounded gap-1 position-relative category-hover"
-      style={{ backgroundColor: bgColor, cursor: 'pointer' }}
+      className={`d-flex align-items-center p-2 px-3 rounded-3 gap-2 position-relative category-hover ${
+        isSelected ? "category-card-selected" : ""
+      }`}
+      style={{ backgroundColor: bgColor || "#495057", cursor: "pointer", minHeight: "76px" }}
       onClick={onClick}
     >
-      <div style={{ position: 'relative', marginRight: '15px' }}>
-        <img src={imgUrl} alt={categoryName} className="category-image" />
+      <img
+        src={imgUrl || assets.device}
+        alt={categoryName}
+        className="category-image"
+        onError={(e) => {
+          e.currentTarget.src = assets.device;
+        }}
+      />
+      <div className="overflow-hidden pe-3">
+        <h6 className="text-white mb-0 text-truncate" title={categoryName}>
+          {categoryName}
+        </h6>
+        <p className="text-white text-opacity-75 small mb-0">
+          {numberOfItems} {numberOfItems === 1 ? "Item" : "Items"}
+        </p>
       </div>
-      <div >
-        <h6 className="text-white mb-0">{categoryName}</h6>
-        <p className="text-white mb-0">{numberOfItems} Items</p>
-      </div>
-      {isSelected && <div className="active-category"></div>}
+      {isSelected && (
+        <div className="active-category" title="Selected">
+          <i className="bi bi-check-lg"></i>
+        </div>
+      )}
     </div>
   );
 };

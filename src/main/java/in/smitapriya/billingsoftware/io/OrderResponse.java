@@ -18,11 +18,17 @@ public class OrderResponse {
     private String phoneNumber;
     private List<OrderResponse.OrderItemResponse> items;
     private Double subtotal;
+    private Double discountAmount;
     private Double tax;
     private Double grandTotal;
+    private String promoCode;
+    private Integer loyaltyPointsRedeemed;
+    private Integer loyaltyPointsEarned;
+    private String cashierEmail;
     private PaymentMethod paymentMethod;
     private LocalDateTime createdAt;
     private PaymentDetails paymentDetails;
+
     @NoArgsConstructor
     @AllArgsConstructor
     @Data
@@ -32,6 +38,7 @@ public class OrderResponse {
         private String name;
         private Double price;
         private Integer quantity;
+        private Double gstRate;
+        private Double taxAmount;
     }
-
 }

@@ -4,3 +4,35 @@
     border-radius: 10px;
     border: 3px solid white;
 }
+
+.item-barcode-label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 92px;
+    padding: 6px;
+    color: #111827;
+    background: #fff;
+    border-radius: 8px;
+    text-align: center;
+    line-height: 1.1;
+}
+
+.item-barcode-label span {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.item-barcode-label code {
+    color: #374151;
+    font-size: 0.62rem;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 575.98px) {
+    .item-barcode-label {
+        margin-left: auto;
+    }
+}

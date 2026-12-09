@@ -16,10 +16,16 @@ public class ItemResponse {
     private String itemId;
     private String name;
     private BigDecimal price;
+    private BigDecimal purchaseCost;
     private String categoryId;
     private String description;
     private String categoryName;
     private String imgUrl;
+    private String sku;
+    private Integer stockQuantity;
+    private Integer lowStockThreshold;
+    private Double gstRate;
+    private Boolean lowStock;
     private Timestamp createdAt;
     private Timestamp updatedAt;
 }

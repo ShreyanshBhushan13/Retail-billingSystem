@@ -18,4 +18,8 @@ public class RazorpayOrderResponse {
     private String status;
     private Date created_at;
     private String receipt;
+    private boolean demoMode;
+    private String keyId;
+    private String merchantVpa;
+    private String merchantName;
 }

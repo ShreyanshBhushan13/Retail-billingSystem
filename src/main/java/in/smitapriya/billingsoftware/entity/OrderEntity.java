@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name= "tbl_orders")
+@Table(name = "tbl_orders")
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -22,17 +22,32 @@ public class OrderEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(unique = true)
     private String orderId;
+
     private String customerName;
     private String phoneNumber;
     private Double subtotal;
+    private Double discountAmount;
     private Double tax;
     private Double grandTotal;
+    private String promoCode;
+    private Integer loyaltyPointsRedeemed;
+    private Integer loyaltyPointsEarned;
+    private String cashierEmail;
     private LocalDateTime createdAt;
 
-    @OneToMany(cascade = CascadeType.ALL,orphanRemoval = true)
-    @JoinColumn(name="order_id")
-    private List<OrderItemEntity> items=new ArrayList<>();
+    @Builder.Default
+    private Boolean stockDeducted = false;
+
+    @Builder.Default
+    private Boolean stockRestored = false;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "order_id")
+    @Builder.Default
+    private List<OrderItemEntity> items = new ArrayList<>();
 
     @Embedded
     private PaymentDetails paymentDetails;
@@ -41,9 +56,13 @@ public class OrderEntity {
     private PaymentMethod paymentMethod;
 
     @PrePersist
-    protected void onCreate(){
-        this.orderId="ORD"+System.currentTimeMillis();
-        this.createdAt=LocalDateTime.now();
+    protected void onCreate() {
+        if (this.orderId == null) {
+            this.orderId = "ORD-" + System.currentTimeMillis() + "-"
+                    + java.util.UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        }
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now();
+        }
     }
-
 }
