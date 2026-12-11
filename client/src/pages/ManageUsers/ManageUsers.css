@@ -1,30 +1,47 @@
-.users-container{
-    display: flex;
-    gap:20px;
-    padding:20px;
-    height: calc(100vh - 5rem);
-    box-sizing:border-box;
-    background-color: #2C3335;
-
-}
-.left-column {
-  flex: 0.7;
-  border: 1px solid #CCC;
-  border-radius: 8px;
-  padding: 16px;
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+.users-page {
+  min-height: calc(100vh - 5rem);
+  background-color: #2c3335;
 }
 
-.right-column {
-  flex: 0.3;
-  border: 1px solid #CCC;
+.users-page-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.users-container {
+  display: block;
+  width: 100%;
+  min-height: calc(100vh - 8rem);
+  padding: 20px;
+  box-sizing: border-box;
+  background-color: #2c3335;
+}
+
+.users-container > .right-column {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  overflow: visible;
+  flex: none;
+  border: 1px solid #ccc;
   border-radius: 8px;
   padding: 16px;
-  height: 100%;
-  overflow-y: auto;
   box-sizing: border-box;
+}
+
+.users-container .users-list {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+@media (max-width: 767.98px) {
+  .users-page-header { padding-top: 14px !important; padding-bottom: 14px !important; }
+  .users-container {
+    padding: 12px;
+  }
+
+  .users-container > .right-column {
+    padding: 12px;
+  }
 }

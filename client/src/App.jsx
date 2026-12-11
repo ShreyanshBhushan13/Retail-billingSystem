@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext } from "react";
+import { Component, lazy, Suspense, useContext } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Menubar from "./components/Menubar/Menubar.jsx";
 import { Toaster } from "react-hot-toast";
@@ -12,14 +12,48 @@ const ManagePromos = lazy(() => import("./pages/ManagePromos/ManagePromos.jsx"))
 const ManageSettings = lazy(() => import("./pages/ManageSettings/ManageSettings.jsx"));
 const Explore = lazy(() => import("./pages/Explore/Explore.jsx"));
 const Login = lazy(() => import("./pages/Login/Login.jsx"));
+const SignUp = lazy(() => import("./pages/SignUp/SignUp.jsx"));
 const OrderHistory = lazy(() => import("./pages/OrderHistory/OrderHistory.jsx"));
+const DemandForecast = lazy(() => import("./pages/DemandForecast/DemandForecast.jsx"));
 const NotFound = lazy(() => import("./pages/NotFound/NotFound.jsx"));
 const AiChatbotFloating = lazy(() => import("./components/AiChatbot/AiChatbotFloating.jsx"));
+
+class RouteErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || "Unexpected display error." };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-4 text-light">
+          <div className="alert alert-danger">
+            <h5 className="mb-1">Unable to render this page</h5>
+            <div className="small mb-3">{this.state.message}</div>
+            <button
+              type="button"
+              className="btn btn-warning btn-sm"
+              onClick={() => window.location.reload()}
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const LoginRoute = ({ element }) => {
   const { auth } = useContext(AppContext);
   if (auth.token) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={auth.role === "ROLE_ADMIN" ? "/users" : "/dashboard"} replace />;
   }
   return element;
 };
@@ -41,12 +75,14 @@ const ProtectedRoute = ({ element, allowedRoles }) => {
 const App = () => {
   const location = useLocation();
   const { auth } = useContext(AppContext);
-  const showFloatingChat = Boolean(auth?.token) && location.pathname !== "/login" && location.pathname !== "/dashboard";
+  const showFloatingChat =
+    Boolean(auth?.token) && !["/login", "/signup", "/dashboard"].includes(location.pathname);
 
   return (
     <div>
-      {location.pathname !== "/login" && <Menubar />}
+      {!['/login', '/signup'].includes(location.pathname) && <Menubar />}
       <Toaster position="top-right" />
+      <RouteErrorBoundary>
       <Suspense fallback={<div className="p-4 text-light" role="status">Loading page...</div>}>
       <Routes>
         <Route
@@ -60,6 +96,10 @@ const App = () => {
         <Route
           path="/orders"
           element={<ProtectedRoute element={<OrderHistory />} allowedRoles={["ROLE_USER", "ROLE_ADMIN"]} />}
+        />
+        <Route
+          path="/forecast"
+          element={<ProtectedRoute element={<DemandForecast />} allowedRoles={["ROLE_USER", "ROLE_ADMIN"]} />}
         />
         {/* Admin only routes */}
         <Route
@@ -84,11 +124,13 @@ const App = () => {
         />
 
         <Route path="/login" element={<LoginRoute element={<Login />} />} />
+        <Route path="/signup" element={<LoginRoute element={<SignUp />} />} />
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       {showFloatingChat && <AiChatbotFloating />}
       </Suspense>
+      </RouteErrorBoundary>
     </div>
   );
 };

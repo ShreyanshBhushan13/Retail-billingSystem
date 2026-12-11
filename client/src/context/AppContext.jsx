@@ -2,7 +2,7 @@ import { createContext, useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchCategories } from "../service/CategoryService.js";
 import { fetchItems } from "../service/ItemService.js";
-import { fetchPublicStoreSettings } from "../service/SettingsService.js";
+import { fetchPublicStoreSettings, fetchStoreSettings } from "../service/SettingsService.js";
 import { getLanguageMeta, translate } from "../i18n/translations.js";
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -15,10 +15,21 @@ export const AppContextProvider = (props) => {
   const [itemsData, setItemsData] = useState([]);
   const [categories, setCategories] = useState([]);
   const [storeSettings, setStoreSettings] = useState({
-    shopName: "Retail POS Store",
-    tagline: "Smart Billing & Inventory",
+    storeId: "store-default",
+    storeCode: "RETAIL-01",
+    shopType: "GENERAL",
+    shopName: "HisabKitab Store",
+    tagline: "Smart Billing. Smarter Business.",
+    phone: "",
+    email: "",
+    address: "",
     upiVpa: "retailpos@upi",
     receiptFooter: "Thank you for shopping with us!",
+    loyaltyEnabled: true,
+    loyaltyEarnPercent: 1,
+    loyaltyPointValue: 1,
+    loyaltyMinOrderAmount: 0,
+    loyaltyValidUntil: "",
     logoUrl: "",
   });
   const [auth, setAuth] = useState({ token: null, role: null });
@@ -55,6 +66,25 @@ export const AppContextProvider = (props) => {
     }
   };
 
+  const refreshStoreSettings = useCallback(async (hasToken) => {
+    try {
+      const sRes = hasToken ? await fetchStoreSettings() : await fetchPublicStoreSettings();
+      if (sRes?.data) {
+        setStoreSettings(sRes.data);
+        return;
+      }
+    } catch {
+      if (hasToken) {
+        try {
+          const pubRes = await fetchPublicStoreSettings();
+          if (pubRes?.data) setStoreSettings(pubRes.data);
+        } catch {
+          // fallback defaults
+        }
+      }
+    }
+  }, []);
+
   const refreshCatalog = useCallback(async () => {
     const token = localStorage.getItem("token");
     if (!token) return;
@@ -68,6 +98,8 @@ export const AppContextProvider = (props) => {
         localStorage.removeItem("token");
         localStorage.removeItem("role");
         setAuth({ token: null, role: null });
+        setCategories([]);
+        setItemsData([]);
         return;
       }
       console.error("Failed to refresh catalog", error);
@@ -76,27 +108,33 @@ export const AppContextProvider = (props) => {
 
   useEffect(() => {
     async function loadData() {
-      try {
-        const sRes = await fetchPublicStoreSettings();
-        if (sRes.data) setStoreSettings(sRes.data);
-      } catch {
-        // fallback defaults
-      }
       const token = localStorage.getItem("token");
       const role = localStorage.getItem("role");
       if (token && role) {
         setAuth({ token, role });
-        await refreshCatalog();
+        await Promise.all([refreshStoreSettings(true), refreshCatalog()]);
+      } else {
+        await refreshStoreSettings(false);
       }
       setAuthLoading(false);
     }
     loadData();
-  }, [refreshCatalog]);
+  }, [refreshCatalog, refreshStoreSettings]);
+
+  useEffect(() => {
+    document.title = "HisabKitab";
+  }, []);
 
   const setAuthData = (token, role) => {
     setAuth({ token, role });
     if (token) {
+      refreshStoreSettings(true);
       refreshCatalog();
+    } else {
+      setCategories([]);
+      setItemsData([]);
+      setCardItems([]);
+      refreshStoreSettings(false);
     }
   };
 

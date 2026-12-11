@@ -1,6 +1,7 @@
 import upload from './upload.jpg';
 import login from './login-bg.jpg';
 import profile from './profile.png';
+import hisabKitabLogo from './hisabkitab-logo.png';
 
 const storeLogoSvg =
   "data:image/svg+xml;utf8," +
@@ -50,6 +51,7 @@ const itemFallbackSvg =
 
 export const assets = {
   logo: storeLogoSvg,
+  brandLogo: hisabKitabLogo,
   allItems: allItemsSvg,
   upload,
   login,

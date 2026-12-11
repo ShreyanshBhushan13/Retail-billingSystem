@@ -12,6 +12,17 @@ export const deleteItem = async (itemId) => {
   return await apiClient.delete(`/admin/items/${itemId}`);
 };
 
+export const permanentlyDeleteItem = async (itemId) => {
+  return await apiClient.delete(`/admin/items/${itemId}/permanent`);
+};
+
+export const fetchArchivedItems = async () => apiClient.get("/admin/items/archived");
+
+export const restoreItem = async (itemId) => apiClient.post(`/admin/items/${itemId}/restore`);
+
+export const fetchStockMovements = async (limit = 200) =>
+  apiClient.get(`/admin/stock-movements?limit=${limit}`);
+
 export const fetchItems = async () => {
   return await apiClient.get("/items");
 };

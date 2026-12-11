@@ -3,12 +3,12 @@ import { AppContext } from "../../context/AppContext";
 import "./CardItems.css";
 
 const CardItems = () => {
-  const { CardItems, removeFromCart, updateQuantity } = useContext(AppContext);
+  const { CardItems, removeFromCart, updateQuantity, t } = useContext(AppContext);
 
   return (
     <div className="p-2 h-100 overflow-y-auto">
       {CardItems.length === 0 ? (
-        <p className="text-center text-light mt-3">No items in the cart.</p>
+        <p className="text-center text-light mt-3">{t("pos_cart_empty")}</p>
       ) : (
         <div className="cart-item-list">
           {CardItems.map((item) => (

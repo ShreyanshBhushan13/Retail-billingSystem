@@ -1,19 +1,8 @@
-﻿import { useContext, useState } from "react";
+import { useContext, useState } from "react";
 import { assets } from "../../assets/assets";
 import { AppContext } from "../../context/AppContext";
 import toast from "react-hot-toast";
 import { addItem, aiAutofillItem, bulkImportItemsCsv } from "../../service/ItemService";
-
-const COMMON_ITEM_SUGGESTIONS = [
-  { groups: ["bever", "drink"], names: ["Tea", "Coffee", "Cold Coffee", "Milk", "Juice", "Soft Drink", "Mineral Water"] },
-  { groups: ["snack"], names: ["Biscuits", "Potato Chips", "Namkeen", "Chocolate Bar", "Cookies", "Popcorn"] },
-  { groups: ["grocer", "food", "staple"], names: ["Rice", "Wheat Flour", "Cooking Oil", "Sugar", "Salt", "Pulses", "Spices"] },
-  { groups: ["dairy"], names: ["Milk", "Curd", "Paneer", "Butter", "Cheese"] },
-  { groups: ["personal", "care", "beauty"], names: ["Bath Soap", "Shampoo", "Toothpaste", "Hair Oil", "Face Wash"] },
-  { groups: ["stationery", "office"], names: ["Notebook", "Pen", "Pencil", "Eraser", "Marker"] },
-];
-
-const GENERAL_ITEM_SUGGESTIONS = ["Bottled Water", "Bread", "Eggs", "Detergent", "Tissue Paper"];
 
 const base64ImageToFile = (base64, mimeType) => {
   const binary = window.atob(base64);
@@ -56,19 +45,14 @@ const ItemForm = () => {
 
   const selectedCategory = categories.find((category) => category.categoryId === data.categoryId);
   const nameQuery = data.name.trim().toLowerCase();
-  const categorySuggestions = COMMON_ITEM_SUGGESTIONS.find((group) =>
-    group.groups.some((groupName) => selectedCategory?.name?.toLowerCase().includes(groupName))
-  )?.names || GENERAL_ITEM_SUGGESTIONS;
-  const nameSuggestions = [
-    ...itemsData
-      .filter((item) => !selectedCategory || !item.categoryId || item.categoryId === selectedCategory.categoryId)
-      .map((item) => ({ name: item.name, categoryId: item.categoryId, categoryName: item.categoryName || selectedCategory?.name })),
-    ...categorySuggestions.map((name) => ({ name, categoryName: selectedCategory?.name || "Suggestion" })),
-    ...GENERAL_ITEM_SUGGESTIONS.map((name) => ({ name, categoryName: "Suggestion" })),
-  ].filter((item, index, all) => {
-    const normalizedName = item.name?.trim().toLowerCase();
-    return normalizedName && all.findIndex((candidate) => candidate.name?.trim().toLowerCase() === normalizedName) === index;
-  }).filter((item) => !nameQuery || item.name.toLowerCase().includes(nameQuery))
+  const nameSuggestions = itemsData
+    .filter((item) => !selectedCategory || !item.categoryId || item.categoryId === selectedCategory.categoryId)
+    .map((item) => ({ name: item.name, categoryId: item.categoryId, categoryName: item.categoryName || selectedCategory?.name }))
+    .filter((item, index, all) => {
+      const normalizedName = item.name?.trim().toLowerCase();
+      return normalizedName && all.findIndex((candidate) => candidate.name?.trim().toLowerCase() === normalizedName) === index;
+    })
+    .filter((item) => !nameQuery || item.name.toLowerCase().includes(nameQuery))
     .slice(0, 20);
 
   const selectNameSuggestion = (suggestion) => {
@@ -112,27 +96,32 @@ const ItemForm = () => {
 
       const validGstRate = [0, 5, 12, 18, 28].includes(parsedGst);
       const suggestedSku = String(ai.suggestedSku || "").trim().toUpperCase();
+      const suggestedDescription = String(ai.suggestedDescription || "").trim();
       const generatedImage = ai.generatedImageBase64 && ai.generatedImageMimeType
         ? base64ImageToFile(ai.generatedImageBase64, ai.generatedImageMimeType)
         : null;
       if (generatedImage) updateProductImage(generatedImage);
       setData((prev) => {
         const useAiSku = !prev.sku?.trim() && Boolean(suggestedSku);
+        const useAiDescription = !prev.description?.trim() && Boolean(suggestedDescription);
         return {
           ...prev,
           gstRate: validGstRate ? parsedGst : prev.gstRate,
           sku: useAiSku ? suggestedSku : prev.sku,
           skuSuggestedByAi: useAiSku || prev.skuSuggestedByAi,
+          description: useAiDescription ? suggestedDescription : prev.description,
         };
       });
-      if (ai.source === "fallback") {
-        if (validGstRate || suggestedSku) toast.success("Product suggestions ready");
-      } else {
-        if (validGstRate || suggestedSku) toast.success("Product suggestions ready");
+      if (validGstRate || suggestedSku || suggestedDescription) {
+        toast.success("Product suggestions ready");
       }
     } catch (error) {
       const serverMsg = error.response?.data?.message;
-      toast.error(serverMsg || "GST suggestion failed. Your item details were not changed.");
+      if (!image) {
+        toast.error(serverMsg || "AI suggestions are unavailable. Saving will try an AI image, then a general image if needed.");
+      } else {
+        toast.error(serverMsg || "AI suggestions are unavailable. Your selected photo is still ready to save.");
+      }
     } finally {
       setAiLoading(false);
     }
@@ -152,11 +141,8 @@ const ItemForm = () => {
       toast.error("Please enter a valid price greater than 0");
       return;
     }
-    if (!image) {
-      toast.error("Upload a product photo or generate an AI image before saving");
-      return;
-    }
     setLoading(true);
+    const aiWillCreatePhoto = !image;
 
     const payload = {
       ...data,
@@ -182,7 +168,13 @@ const ItemForm = () => {
             cat.categoryId === data.categoryId ? { ...cat, items: (cat.items || 0) + 1 } : cat
           )
         );
-        toast.success("Item added");
+        const usedGenericImage = response.data.imgUrl?.includes("/auto-product-generic.svg");
+        const hasSavedImage = Boolean(response.data.imgUrl);
+        toast.success(aiWillCreatePhoto && usedGenericImage
+          ? "Item added with a general product image"
+          : aiWillCreatePhoto && hasSavedImage
+            ? "Item added with an AI-generated photo"
+            : "Item added");
         setData({
           name: "",
           description: "",
@@ -208,15 +200,12 @@ const ItemForm = () => {
   };
 
   const handleDownloadSampleCsv = () => {
-    const sample =
-      "name,description,price,categoryName,stockQuantity,lowStockThreshold,sku,gstRate,purchaseCost\n" +
-      "Masala Chai 250g,Assam spiced tea pack,149,Beverages,30,5,SKU-CHAI250,5,90\n" +
-      "Dark Chocolate Bar,70% cocoa bar,99,Snacks,25,5,SKU-CHOC70,18,55\n";
-    const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+    const columns = "name,description,price,categoryName,stockQuantity,lowStockThreshold,sku,gstRate,purchaseCost\n";
+    const blob = new Blob([columns], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "sample_items_import.csv";
+    link.download = "item_import_template.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -262,7 +251,7 @@ const ItemForm = () => {
                       onChange={(e) => updateProductImage(e.target.files?.[0])}
                     />
                     <div>
-                      <div className="small fw-semibold">Product image <span className="text-danger">*</span></div>
+                      <div className="small fw-semibold">Product image</div>
                     </div>
                   </div>
 
@@ -274,7 +263,7 @@ const ItemForm = () => {
                     title="Fill the GST rate, internal barcode, and product image with AI"
                   >
                     <i className="bi bi-stars me-1"></i>
-                    {aiLoading ? "Generating..." : "AI Fill: GST, Barcode & Image"}
+                    {aiLoading ? "Preparing..." : "AI fill details & make image"}
                   </button>
                 </div>
 
@@ -287,7 +276,7 @@ const ItemForm = () => {
                     name="name"
                     id="name"
                     className="form-control form-control-sm"
-                    placeholder="Type an item name or choose a suggestion"
+                    placeholder="Search existing items or enter a new name"
                     onChange={onchangeHandler}
                     onFocus={() => setShowNameSuggestions(true)}
                     onBlur={() => setTimeout(() => setShowNameSuggestions(false), 150)}
@@ -309,7 +298,7 @@ const ItemForm = () => {
                       aria-label="Item name suggestions"
                     >
                       <div className="list-group-item small text-muted py-1">
-                        {nameQuery ? "Matching item names" : `Quick suggestions${selectedCategory ? ` · ${selectedCategory.name}` : ""}`}
+                        {nameQuery ? "Items in your catalog" : "Recent catalog items"}
                       </div>
                       {nameSuggestions.length ? nameSuggestions.map((suggestion, index) => (
                         <button
@@ -326,7 +315,7 @@ const ItemForm = () => {
                           <small className="text-muted ms-2">{suggestion.categoryName}</small>
                         </button>
                       )) : (
-                        <div className="list-group-item small text-muted">No matches. You can keep typing your item name.</div>
+                        <div className="list-group-item small text-muted">No catalog matches. You can enter a new item name.</div>
                       )}
                     </div>
                   )}
@@ -457,7 +446,7 @@ const ItemForm = () => {
                 </div>
 
                 <button type="submit" className="btn btn-warning w-100 fw-semibold" disabled={loading}>
-                  {loading ? "Saving..." : "Save Item"}
+                  {loading ? "Saving item..." : "Save Item"}
                 </button>
               </form>
 
@@ -471,7 +460,7 @@ const ItemForm = () => {
                     className="btn btn-outline-secondary btn-sm"
                     onClick={handleDownloadSampleCsv}
                   >
-                    <i className="bi bi-download me-1"></i>Sample CSV
+                    <i className="bi bi-download me-1"></i>CSV template
                   </button>
                   <label className="btn btn-outline-success btn-sm mb-0">
                     <i className="bi bi-file-earmark-spreadsheet me-1"></i>

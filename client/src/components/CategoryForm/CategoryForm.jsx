@@ -1,13 +1,16 @@
 import { useContext, useState } from "react";
 import { assets } from "../../assets/assets";
 import toast from "react-hot-toast";
-import { addCategory } from "../../service/CategoryService";
+import { addCategory, aiAutofillCategory } from "../../service/CategoryService";
 import { AppContext } from "../../context/AppContext";
+import { base64ToFile } from "../../util/base64ToFile";
 
 const CategoryForm = () => {
-  const { categories, setCategories } = useContext(AppContext);
+  const { categories, setCategories, languageMeta } = useContext(AppContext);
   const [loading, setLoading] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
   const [image, setimage] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
   const [data, setData] = useState({
     name: "",
     description: "",
@@ -17,6 +20,43 @@ const CategoryForm = () => {
   const onChangeHandler = (e) => {
     const { name, value } = e.target;
     setData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const runCategoryAiFill = async () => {
+    if (!data.name.trim()) {
+      toast.error("Enter a category name first");
+      return;
+    }
+    setGeneratingAi(true);
+    try {
+      const response = await aiAutofillCategory(
+        data.name.trim(),
+        languageMeta?.aiName || "English"
+      );
+      const ai = response.data || {};
+      const suggestedDescription = String(ai.suggestedDescription || "").trim();
+      if (suggestedDescription) {
+        setData((prev) => ({
+          ...prev,
+          description: prev.description?.trim() ? prev.description : suggestedDescription,
+        }));
+      }
+      if (ai.generatedImageBase64 && ai.generatedImageMimeType) {
+        const generatedFile = base64ToFile(
+          ai.generatedImageBase64,
+          ai.generatedImageMimeType,
+          "category-image"
+        );
+        setimage(generatedFile);
+        setImagePreview(URL.createObjectURL(generatedFile));
+      }
+      toast.success("AI description & illustration ready");
+    } catch (error) {
+      const reason = error.response?.data?.message || "AI suggestions are unavailable right now.";
+      toast.error(reason);
+    } finally {
+      setGeneratingAi(false);
+    }
   };
 
   const onSubmitHandler = async (e) => {
@@ -40,6 +80,7 @@ const CategoryForm = () => {
           bgColor: "#2c2c2c",
         });
         setimage(null);
+        setImagePreview("");
       }
     } catch (error) {
       console.error(error);
@@ -55,13 +96,14 @@ const CategoryForm = () => {
         <div className="card col-md-12 form-container">
           <div className="card-body">
             <form onSubmit={onSubmitHandler}>
-              <div className="d-flex align-items-center gap-2 mb-3">
+              <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <label htmlFor="image" className="form-label mb-0" style={{ cursor: "pointer" }}>
                   <img
-                    src={image ? URL.createObjectURL(image) : assets.upload}
-                    alt=""
-                    width={48}
-                    className="rounded"
+                    src={imagePreview || assets.upload}
+                    alt={imagePreview ? "Category image preview" : "Choose category image"}
+                    width={56}
+                    height={56}
+                    className="rounded object-fit-cover border"
                   />
                 </label>
                 <input
@@ -70,12 +112,30 @@ const CategoryForm = () => {
                   id="image"
                   accept="image/*"
                   hidden
-                  onChange={(e) => setimage(e.target.files[0])}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setimage(file);
+                    setImagePreview(file ? URL.createObjectURL(file) : "");
+                  }}
                 />
-                <div>
-                  <div className="small fw-semibold">Category Photo (Optional)</div>
-                  <div className="small text-muted">Auto-matches category icon if left blank</div>
+                <div className="flex-grow-1">
+                  <div className="small fw-semibold">Category image <span className="text-muted">(optional)</span></div>
                 </div>
+                {imagePreview && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm"
+                    onClick={() => {
+                      setimage(null);
+                      setImagePreview("");
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+                <button type="button" className="btn btn-outline-primary btn-sm" onClick={runCategoryAiFill} disabled={generatingAi || loading || !data.name.trim()}>
+                  <i className="bi bi-stars me-1"></i>{generatingAi ? "Auto-filling…" : "AI Auto-Fill"}
+                </button>
               </div>
 
               <div className="mb-3">
@@ -99,7 +159,7 @@ const CategoryForm = () => {
                   name="description"
                   id="description"
                   className="form-control"
-                  placeholder="Write content here.."
+                  placeholder="Describe what belongs in this category (optional)"
                   onChange={onChangeHandler}
                   value={data.description}
                 />

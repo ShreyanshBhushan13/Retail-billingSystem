@@ -3,9 +3,16 @@ import "./OrderHistory.css";
 import { AppContext } from "../../context/AppContext";
 import { latestOrder, refundOrder, summarizeOrders } from "../../service/OrderService";
 import ReceiptPopup from "../../components/ReceiptPopup/ReceiptPopup";
+import { formatInrExact } from "../../util/formatCurrency";
 import toast from "react-hot-toast";
 
 const PAGE_SIZE = 10;
+const REFUND_REASONS = [
+  "Customer returned item",
+  "Damaged or defective item",
+  "Wrong item billed",
+  "Order cancelled",
+];
 
 const hasNextPage = (pageData, loadedOrdersCount) => {
   if (typeof pageData.last === "boolean") {
@@ -18,6 +25,7 @@ const OrderHistory = () => {
   const { languageMeta } = useContext(AppContext);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [pageNo, setPageNo] = useState(0);
   const [hasMoreOrders, setHasMoreOrders] = useState(false);
@@ -29,6 +37,10 @@ const OrderHistory = () => {
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundReason, setRefundReason] = useState("Customer returned item");
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState("");
 
   const currentFilters = {
     paymentMethod: paymentFilter,
@@ -41,6 +53,7 @@ const OrderHistory = () => {
     const fetchOrders = async () => {
       try {
         setLoading(true);
+        setFetchError("");
         const response = await latestOrder(0, PAGE_SIZE, searchValue, currentFilters);
         const fetchedOrders = response.data.content || [];
         setOrders(fetchedOrders);
@@ -48,6 +61,9 @@ const OrderHistory = () => {
         setHasMoreOrders(hasNextPage(response.data, fetchedOrders.length));
       } catch (e) {
         console.error(e);
+        const msg = e.response?.data?.message || "Unable to load orders. Check that the backend server is running.";
+        setFetchError(msg);
+        toast.error(msg);
       } finally {
         setLoading(false);
       }
@@ -71,10 +87,24 @@ const OrderHistory = () => {
     }
   };
 
+  const hasActiveFilters = Boolean(
+    searchValue.trim()
+      || paymentFilter !== "ALL"
+      || statusFilter !== "ALL"
+      || fromDate
+      || toDate
+  );
+
   const handleSummarize = async () => {
     try {
       setSummaryLoading(true);
-      const response = await summarizeOrders(languageMeta?.aiName || "English");
+      const response = await summarizeOrders(languageMeta?.aiName || "English", {
+        searchValue,
+        paymentMethod: paymentFilter,
+        status: statusFilter,
+        fromDate,
+        toDate,
+      });
       setSummary(response.data);
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to generate AI summary");
@@ -83,21 +113,68 @@ const OrderHistory = () => {
     }
   };
 
-  const handleRefund = async (orderId) => {
-    const reason = window.prompt("Enter return/refund reason:", "Customer returned item");
-    if (reason === null) return;
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const todayIso = `${yyyy}-${mm}-${dd}`;
+  const monthStartIso = `${yyyy}-${mm}-01`;
+  const isTodaySelected = fromDate === todayIso && toDate === todayIso;
+  const isMonthSelected = fromDate === monthStartIso && toDate === todayIso;
+
+  const applyTodayPreset = () => {
+    setFromDate(todayIso);
+    setToDate(todayIso);
+  };
+
+  const applyThisMonthPreset = () => {
+    setFromDate(monthStartIso);
+    setToDate(todayIso);
+  };
+
+  const clearAllFilters = () => {
+    setSearchValue("");
+    setPaymentFilter("ALL");
+    setStatusFilter("ALL");
+    setFromDate("");
+    setToDate("");
+  };
+
+  const openRefundModal = (order) => {
+    setRefundTarget(order);
+    setRefundReason("Customer returned item");
+    setRefundError("");
+  };
+
+  const closeRefundModal = () => {
+    if (refundBusy) return;
+    setRefundTarget(null);
+    setRefundError("");
+  };
+
+  const handleConfirmRefund = async (e) => {
+    e.preventDefault();
+    if (!refundTarget || refundBusy) return;
+    setRefundBusy(true);
+    setRefundError("");
     try {
-      const res = await refundOrder(orderId, reason);
-      setOrders((prev) => prev.map((o) => (o.orderId === orderId ? res.data : o)));
-      toast.success(`Order ${orderId} refunded & stock restored`);
+      const cleanReason = refundReason.trim() || "Customer returned item";
+      const res = await refundOrder(refundTarget.orderId, cleanReason);
+      setOrders((prev) => prev.map((o) => (o.orderId === refundTarget.orderId ? res.data : o)));
+      toast.success(`Order ${refundTarget.orderId} refunded & stock restored`);
+      setRefundTarget(null);
     } catch (error) {
-      toast.error(error.response?.data?.message || "Refund failed");
+      const msg = error.response?.data?.message || "Could not complete refund. Please try again.";
+      setRefundError(msg);
+      toast.error(msg);
+    } finally {
+      setRefundBusy(false);
     }
   };
 
   const handleExportCsv = () => {
     if (orders.length === 0) return;
-    const headers = ["OrderId", "Customer", "Phone", "Subtotal", "Discount", "Tax", "GrandTotal", "Payment", "Status", "Cashier", "CreatedAt"];
+    const headers = ["OrderId", "Customer", "Phone", "Subtotal", "Discount", "Tax", "GrandTotal", "Payment", "Status", "RefundReason", "Cashier", "CreatedAt"];
     const rows = orders.map((o) => [
       o.orderId,
       `"${(o.customerName || "").replaceAll('"', '""')}"`,
@@ -108,6 +185,7 @@ const OrderHistory = () => {
       o.grandTotal ?? 0,
       o.paymentMethod,
       o.paymentDetails?.status || "PENDING",
+      `"${(o.paymentDetails?.refundReason || "").replaceAll('"', '""')}"`,
       o.cashierEmail || "",
       o.createdAt,
     ]);
@@ -151,91 +229,139 @@ const OrderHistory = () => {
             className="btn btn-primary btn-sm"
             onClick={handleSummarize}
             disabled={summaryLoading || loading}
+            title={hasActiveFilters ? "Analyze currently filtered orders" : "Analyze overall store orders"}
           >
             <i className="bi bi-stars me-1"></i>
-            {summaryLoading ? "Analyzing..." : "AI Business Summary"}
+            {summaryLoading
+              ? "Analyzing..."
+              : hasActiveFilters
+                ? "AI Summary (Filtered)"
+                : "AI Business Summary"}
           </button>
         </div>
       </div>
 
       {/* Filters Toolbar */}
-      <div className="row g-2 mb-3 align-items-center">
-        <div className="col-lg-3 col-md-4">
-          <input
-            type="text"
-            className="form-control form-control-sm"
-            placeholder="Search order ID, customer, phone..."
-            value={searchValue}
-            onChange={(e) => setSearchValue(e.target.value)}
-          />
+      <div className="orders-filter-bar mb-3">
+        <div className="row g-2 mb-2">
+          <div className="col-md-6 col-lg-5">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Search order ID, customer, phone..."
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+            />
+          </div>
+          <div className="col-sm-6 col-md-3 col-lg-3">
+            <select
+              className="form-select form-select-sm"
+              value={paymentFilter}
+              onChange={(e) => setPaymentFilter(e.target.value)}
+            >
+              <option value="ALL">All Payments</option>
+              <option value="CASH">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="SPLIT">Split</option>
+            </select>
+          </div>
+          <div className="col-sm-6 col-md-3 col-lg-4">
+            <select
+              className="form-select form-select-sm"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All Status</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="PENDING">Pending</option>
+              <option value="REFUNDED">Refunded</option>
+              <option value="FAILED">Failed</option>
+            </select>
+          </div>
         </div>
-        <div className="col-lg-2 col-md-4">
-          <select
-            className="form-select form-select-sm"
-            value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value)}
-          >
-            <option value="ALL">All Payments</option>
-            <option value="CASH">Cash</option>
-            <option value="UPI">UPI</option>
-            <option value="SPLIT">Split</option>
-          </select>
-        </div>
-        <div className="col-lg-2 col-md-4">
-          <select
-            className="form-select form-select-sm"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="ALL">All Status</option>
-            <option value="COMPLETED">Completed</option>
-            <option value="PENDING">Pending</option>
-            <option value="REFUNDED">Refunded</option>
-            <option value="FAILED">Failed</option>
-          </select>
-        </div>
-        <div className="col-lg-5 col-md-12">
-          <div className="d-flex align-items-center gap-2 flex-wrap">
-            <div className="input-group input-group-sm" style={{ flex: "1 1 150px" }}>
-              <span className="input-group-text bg-dark text-light border-secondary">From</span>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                title="From Date"
-              />
+        <div className="row g-2 align-items-center">
+          <div className="col-lg-7 col-xl-6">
+            <div className="d-flex align-items-center gap-2 flex-wrap flex-sm-nowrap">
+              <div className="input-group input-group-sm flex-grow-1">
+                <span className="input-group-text bg-dark text-light border-secondary">From</span>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  title="From Date"
+                />
+              </div>
+              <span className="small text-light text-opacity-75 fw-semibold">to</span>
+              <div className="input-group input-group-sm flex-grow-1">
+                <span className="input-group-text bg-dark text-light border-secondary">To</span>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  title="To Date"
+                />
+              </div>
             </div>
-            <span className="small text-light text-opacity-75 fw-semibold">to</span>
-            <div className="input-group input-group-sm" style={{ flex: "1 1 150px" }}>
-              <span className="input-group-text bg-dark text-light border-secondary">To</span>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                title="To Date"
-              />
+          </div>
+          <div className="col-lg-5 col-xl-6 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <div className="btn-group btn-group-sm" role="group" aria-label="Quick date filters">
+                <button
+                  type="button"
+                  className={`btn ${isTodaySelected ? "btn-warning text-dark fw-semibold" : "btn-outline-light"}`}
+                  onClick={applyTodayPreset}
+                  title="Filter Today's orders"
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${isMonthSelected ? "btn-info text-dark fw-semibold" : "btn-outline-info"}`}
+                  onClick={applyThisMonthPreset}
+                  title="Filter This Month's orders"
+                >
+                  This Month
+                </button>
+              </div>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="btn btn-outline-warning btn-sm"
+                  onClick={clearAllFilters}
+                  title="Clear all filters"
+                >
+                  <i className="bi bi-x-circle me-1"></i>Clear
+                </button>
+              )}
             </div>
-            {(fromDate || toDate) && (
-              <button
-                type="button"
-                className="btn btn-outline-warning btn-sm"
-                onClick={() => {
-                  setFromDate("");
-                  setToDate("");
-                }}
-                title="Clear date filter"
-              >
-                Clear
-              </button>
+            {!loading && (
+              <span className="small text-light text-opacity-75 ms-auto">
+                {orders.length} {orders.length === 1 ? "order" : "orders"} loaded
+              </span>
             )}
           </div>
         </div>
       </div>
 
       {loading && <div className="text-center py-4 text-light">Loading orders...</div>}
-      {!loading && orders.length === 0 && (
+      {!loading && fetchError && (
+        <div className="alert alert-danger d-flex justify-content-between align-items-center my-3">
+          <span>
+            <i className="bi bi-exclamation-triangle-fill me-2"></i>
+            {fetchError}
+          </span>
+          <button
+            type="button"
+            className="btn btn-outline-light btn-sm"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {!loading && !fetchError && orders.length === 0 && (
         <div className="text-center py-4 text-light">No order found</div>
       )}
 
@@ -268,9 +394,11 @@ const OrderHistory = () => {
                       </td>
                       <td className="small">{formatItems(order.items)}</td>
                       <td>
-                        ₹{Number(order.grandTotal || 0).toFixed(2)}
+                        {formatInrExact(order.grandTotal)}
                         {Number(order.discountAmount || 0) > 0 && (
-                          <div className="small text-success">-₹{Number(order.discountAmount).toFixed(0)} off</div>
+                          <div className="small text-success">
+                            -{formatInrExact(order.discountAmount, 0)} off
+                          </div>
                         )}
                       </td>
                       <td>{order.paymentMethod}</td>
@@ -288,6 +416,19 @@ const OrderHistory = () => {
                         >
                           {status}
                         </span>
+                        {status === "REFUNDED" && (
+                          <div
+                            className="small text-warning mt-1"
+                            style={{ maxWidth: 210, whiteSpace: "normal", lineHeight: 1.3 }}
+                            title={
+                              order.paymentDetails?.refundedAt
+                                ? `Refunded on ${formatDate(order.paymentDetails.refundedAt)}`
+                                : undefined
+                            }
+                          >
+                            {order.paymentDetails?.refundReason || "Customer return"}
+                          </div>
+                        )}
                       </td>
                       <td className="small">{formatDate(order.createdAt)}</td>
                       <td className="d-flex gap-1">
@@ -301,7 +442,7 @@ const OrderHistory = () => {
                         {status === "COMPLETED" && (
                           <button
                             className="btn btn-outline-danger btn-sm"
-                            onClick={() => handleRefund(order.orderId)}
+                            onClick={() => openRefundModal(order)}
                             title="Refund & Restore Stock"
                           >
                             Refund
@@ -334,8 +475,17 @@ const OrderHistory = () => {
           <div className="summary-card shadow">
             <div className="summary-header">
               <div>
-                <span className="summary-label">Gemini AI Structured Insights</span>
-                <h5>{summary.headline || "Business Analytics Summary"}</h5>
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                  <span className="summary-label mb-0">
+                    <i className="bi bi-stars me-1"></i>Store Business Insights
+                  </span>
+                  {summary.periodLabel && (
+                    <span className={`badge ${summary.filtered ? "bg-info text-dark" : "bg-secondary text-light"}`}>
+                      {summary.periodLabel}
+                    </span>
+                  )}
+                </div>
+                <h5>{summary.headline || "Store Business Summary"}</h5>
               </div>
               <button
                 type="button"
@@ -345,29 +495,41 @@ const OrderHistory = () => {
                 Close
               </button>
             </div>
-            <div className="p-3">
+            <div className="summary-body">
               {Array.isArray(summary.highlights) && (
-                <div className="mb-3">
-                  <h6 className="fw-bold">Key Highlights</h6>
-                  <ul className="mb-0">
+                <div className="summary-section">
+                  <h6>Key Highlights</h6>
+                  <ul>
                     {summary.highlights.map((h, i) => (
                       <li key={i}>{h}</li>
                     ))}
                   </ul>
                 </div>
               )}
-              {summary.topProductsInsight && (
-                <p className="mb-2"><strong>Top Products:</strong> {summary.topProductsInsight}</p>
-              )}
-              {Array.isArray(summary.restockAlerts) && summary.restockAlerts.length > 0 && (
-                <div className="mb-2">
-                  <strong>Restock Alerts:</strong> {summary.restockAlerts.join(" • ")}
+              {(summary.topProductsInsight || (Array.isArray(summary.restockAlerts) && summary.restockAlerts.length > 0)) && (
+                <div className="row g-2">
+                  {summary.topProductsInsight && (
+                    <div className="col-md-6">
+                      <div className="summary-section h-100">
+                        <h6>Best-Selling Products</h6>
+                        <p className="mb-0 small text-light">{summary.topProductsInsight}</p>
+                      </div>
+                    </div>
+                  )}
+                  {Array.isArray(summary.restockAlerts) && summary.restockAlerts.length > 0 && (
+                    <div className="col-md-6">
+                      <div className="summary-section h-100">
+                        <h6>Stock Alerts</h6>
+                        <p className="mb-0 small text-light">{summary.restockAlerts.join(" • ")}</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {Array.isArray(summary.growthRecommendations) && (
-                <div>
-                  <h6 className="fw-bold">Recommendations</h6>
-                  <ul className="mb-0">
+                <div className="summary-section">
+                  <h6>Recommendations</h6>
+                  <ul>
                     {summary.growthRecommendations.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}
@@ -385,6 +547,120 @@ const OrderHistory = () => {
           onClose={() => setSelectedReceipt(null)}
           onPrint={() => window.print()}
         />
+      )}
+
+      {refundTarget && (
+        <div
+          className="refund-modal-backdrop"
+          onMouseDown={(event) => event.target === event.currentTarget && closeRefundModal()}
+        >
+          <section
+            className="refund-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="refund-modal-title"
+          >
+            <div className="d-flex align-items-start justify-content-between gap-3 mb-3">
+              <div className="d-flex align-items-center gap-3">
+                <div className="refund-modal-icon">
+                  <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                </div>
+                <div>
+                  <h5 id="refund-modal-title" className="mb-0 text-white fw-bold">
+                    Refund Order &amp; Restore Stock
+                  </h5>
+                  <div className="small text-light text-opacity-75">
+                    {refundTarget.orderId} • {refundTarget.customerName}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-close btn-close-white btn-sm"
+                onClick={closeRefundModal}
+                disabled={refundBusy}
+                aria-label="Close refund dialog"
+              ></button>
+            </div>
+
+            <div className="refund-summary-strip mb-3">
+              <div>
+                <div className="small text-secondary">Refund Amount</div>
+                <div className="fw-bold text-warning fs-5">
+                  {formatInrExact(refundTarget.grandTotal)}
+                </div>
+              </div>
+              <div className="text-end">
+                <div className="small text-secondary">Payment Mode</div>
+                <div className="fw-semibold text-light">{refundTarget.paymentMethod}</div>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmRefund}>
+              <div className="mb-2">
+                <label className="form-label small fw-semibold text-light mb-1">
+                  Quick Reason
+                </label>
+                <div className="d-flex flex-wrap gap-1 mb-2">
+                  {REFUND_REASONS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={`btn btn-sm py-0 px-2 ${
+                        refundReason === preset ? "btn-warning text-dark fw-semibold" : "btn-outline-secondary text-light"
+                      }`}
+                      onClick={() => setRefundReason(preset)}
+                      disabled={refundBusy}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <label htmlFor="refund-reason-input" className="form-label small fw-semibold text-light">
+                  Return / Refund Reason
+                </label>
+                <input
+                  id="refund-reason-input"
+                  type="text"
+                  className="form-control bg-dark text-light border-secondary"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  maxLength={200}
+                  required
+                  disabled={refundBusy}
+                />
+              </div>
+
+              {refundError && (
+                <div className="alert alert-danger py-2 px-3 small mb-3">
+                  <i className="bi bi-exclamation-triangle-fill me-2"></i>
+                  {refundError}
+                </div>
+              )}
+
+              <div className="d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={closeRefundModal}
+                  disabled={refundBusy}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-danger fw-semibold"
+                  disabled={refundBusy}
+                >
+                  {refundBusy ? "Processing Refund..." : "Confirm Refund & Restore Stock"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
     </div>
   );

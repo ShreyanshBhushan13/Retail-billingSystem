@@ -3,10 +3,11 @@ import { Link } from "react-router-dom";
 import "./Dashboard.css";
 import { AppContext } from "../../context/AppContext";
 import { assets } from "../../assets/assets";
+import { getShopTypeLabel } from "../../util/shopTypes";
+import { formatInrChartLabel, formatInrCompact, formatInrExact } from "../../util/formatCurrency";
 import { fetchDashboardData } from "../../service/Dashboard";
 import {
   fetchAiStatus,
-  fetchDemandForecast,
   generateRestockPlan,
 } from "../../service/AiService";
 import AiChatbot from "../../components/AiChatbot/AiChatbot";
@@ -21,9 +22,6 @@ const Dashboard = () => {
   const [aiConfigured, setAiConfigured] = useState(false);
   const [restockPlan, setRestockPlan] = useState(null);
   const [restockLoading, setRestockLoading] = useState(false);
-  const [forecast, setForecast] = useState(null);
-  const [forecastLoading, setForecastLoading] = useState(true);
-  const [forecastError, setForecastError] = useState("");
   const [salesView, setSalesView] = useState("days");
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
@@ -35,21 +33,6 @@ const Dashboard = () => {
       setData(dashRes.data);
     } catch {
       toast.error("Failed to load sales for " + numYear);
-    }
-  };
-
-  const loadForecast = async (force = false) => {
-    setForecastLoading(true);
-    setForecastError("");
-    try {
-      const res = await fetchDemandForecast(force, aiLang);
-      setForecast(res.data);
-    } catch (error) {
-      const message = error.response?.data?.message || "Failed to load demand forecast";
-      setForecastError(message);
-      toast.error(message);
-    } finally {
-      setForecastLoading(false);
     }
   };
 
@@ -78,29 +61,6 @@ const Dashboard = () => {
 
     loadCore();
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    setForecastLoading(true);
-    fetchDemandForecast(false, aiLang)
-      .then((res) => {
-        if (active) {
-          setForecast(res.data);
-          setForecastError("");
-        }
-      })
-      .catch((error) => {
-        if (active) {
-          setForecastError(error.response?.data?.message || "Forecast is temporarily unavailable.");
-        }
-      })
-      .finally(() => {
-        if (active) setForecastLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [aiLang]);
 
   const handleGenerateRestock = async () => {
     setRestockLoading(true);
@@ -139,7 +99,7 @@ const Dashboard = () => {
           label: m.label,
           revenue: m.revenue || 0,
           orderCount: m.orderCount || 0,
-          tooltip: `${m.label} ${data.selectedYear || selectedYear}: ₹${m.revenue || 0} (${m.orderCount || 0} orders)`,
+          tooltip: `${m.label} ${data.selectedYear || selectedYear}: ${formatInrExact(m.revenue, 0)} (${m.orderCount || 0} orders)`,
         }))
       : salesView === "years"
       ? yearlySales.map((y) => ({
@@ -147,26 +107,19 @@ const Dashboard = () => {
           label: y.label,
           revenue: y.revenue || 0,
           orderCount: y.orderCount || 0,
-          tooltip: `Year ${y.label}: ₹${y.revenue || 0} (${y.orderCount || 0} orders)`,
+          tooltip: `Year ${y.label}: ${formatInrExact(y.revenue, 0)} (${y.orderCount || 0} orders)`,
         }))
       : salesLast7Days.map((d) => ({
           key: d.date,
           label: d.date.slice(5),
           revenue: d.revenue || 0,
           orderCount: d.orderCount || 0,
-          tooltip: `${d.date}: ₹${d.revenue || 0} (${d.orderCount || 0} orders)`,
+          tooltip: `${d.date}: ${formatInrExact(d.revenue, 0)} (${d.orderCount || 0} orders)`,
         }));
 
   const maxBarSales = Math.max(1, ...activeBars.map((b) => b.revenue || 0));
   const periodRevenue = activeBars.reduce((sum, b) => sum + (b.revenue || 0), 0);
   const periodOrders = activeBars.reduce((sum, b) => sum + (b.orderCount || 0), 0);
-  const formatCurrency = (amount, maximumFractionDigits = 2) =>
-    new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      minimumFractionDigits: maximumFractionDigits === 0 ? 0 : 2,
-      maximumFractionDigits,
-    }).format(Number(amount) || 0);
 
   const paymentBreakdown = data.paymentBreakdown || {};
   const totalPaymentVol = Math.max(
@@ -182,9 +135,9 @@ const Dashboard = () => {
           <div className="d-flex align-items-center gap-3">
             <img
               src={storeSettings?.logoUrl || assets.logo}
-              alt="Shop Logo"
-              width={50}
-              height={50}
+              alt={storeSettings?.shopName || "Shop Logo"}
+              width={52}
+              height={52}
               className="rounded-3 object-fit-cover border border-warning border-opacity-50"
               onError={(e) => {
                 e.currentTarget.src = assets.logo;
@@ -193,11 +146,16 @@ const Dashboard = () => {
             <div>
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 <h4 className="mb-0 fw-bold text-white">
-                  {storeSettings?.shopName || "Retail POS Store"}
+                  {storeSettings?.shopName || "HisabKitab Store"}
                 </h4>
                 <span className="badge bg-success bg-opacity-75 text-white small">
                   ● Store Live
                 </span>
+                {storeSettings?.shopType && (
+                  <span className="badge bg-dark border border-secondary text-info small">
+                    {getShopTypeLabel(storeSettings.shopType)}
+                  </span>
+                )}
               </div>
               <div className="small text-light text-opacity-75 mt-1">
                 {storeSettings?.tagline || t("dash_subtitle")} •{" "}
@@ -217,69 +175,44 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* Earnings & KPI Cards */}
+        {/* Quick daily overview */}
         <div className="stats-grid">
           <div className="stat-card">
-            <div className="stat-icon">
-              <i className="bi bi-currency-rupee"></i>
-            </div>
+            <div className="stat-icon"><i className="bi bi-currency-rupee"></i></div>
             <div className="stat-content">
               <h3>{t("dash_today_sales")}</h3>
-              <p>{formatCurrency(data.todaySales)}</p>
+              <p title={formatInrExact(data.todaySales)}>{formatInrCompact(data.todaySales)}</p>
               <div className="small text-light text-opacity-75">
-                {data.todayOrderCount ?? 0} order{data.todayOrderCount === 1 ? "" : "s"} today
+                {data.todayOrderCount ?? 0} completed bill{data.todayOrderCount === 1 ? "" : "s"}
               </div>
             </div>
           </div>
 
           <div className="stat-card accent-blue">
-            <div className="stat-icon blue-icon">
-              <i className="bi bi-calendar-month"></i>
-            </div>
+            <div className="stat-icon blue-icon"><i className="bi bi-box-seam"></i></div>
             <div className="stat-content">
-              <h3>{t("dash_month_earned")}</h3>
-              <p>{formatCurrency(data.monthSales ?? data.todaySales)}</p>
-              <div className="small text-light text-opacity-75">
-                {data.monthOrderCount ?? data.todayOrderCount ?? 0} completed orders
-              </div>
+              <h3>Total Products</h3>
+              <p>{data.totalActiveItems ?? 0}</p>
+              <div className="small text-light text-opacity-75">Active in your catalog</div>
             </div>
           </div>
 
           <div className="stat-card accent-gold">
-            <div className="stat-icon gold-icon">
-              <i className="bi bi-trophy"></i>
-            </div>
+            <div className="stat-icon gold-icon"><i className="bi bi-cart-check"></i></div>
             <div className="stat-content">
-              <h3>{t("dash_total_rev")}</h3>
-              <p className="text-warning">{formatCurrency(data.totalRevenue)}</p>
-              <div className="small text-light text-opacity-75">
-                {data.totalCompletedOrders ?? 0} orders • Avg ₹{Number(data.averageOrderValue || 0).toFixed(0)}
-              </div>
-            </div>
-          </div>
-
-          <div className="stat-card">
-            <div className="stat-icon blue-icon">
-              <i className="bi bi-wallet2"></i>
-            </div>
-            <div className="stat-content">
-              <h3>{t("dash_year_earned")}</h3>
-              <p>{formatCurrency(data.yearSales ?? data.totalRevenue)}</p>
-              <div className="small text-info">
-                Cash {formatCurrency(data.cashEarnedTotal, 0)} · UPI {formatCurrency(data.upiEarnedTotal, 0)}
-              </div>
+              <h3>Items Sold Today</h3>
+              <p>{data.todayUnitsSold ?? 0}</p>
+              <div className="small text-light text-opacity-75">Units in completed bills</div>
             </div>
           </div>
 
           <div className="stat-card accent-red">
-            <div className="stat-icon warning-icon">
-              <i className="bi bi-exclamation-triangle"></i>
-            </div>
+            <div className="stat-icon warning-icon"><i className="bi bi-exclamation-triangle"></i></div>
             <div className="stat-content">
               <h3>{t("dash_low_stock")}</h3>
               <p>{data.lowStockCount ?? 0}</p>
               <div className="small text-light text-opacity-75">
-                {(data.lowStockCount ?? 0) > 0 ? "Items need restock" : "All stock healthy"}
+                {(data.lowStockCount ?? 0) > 0 ? "Products need restocking" : "All stock levels are healthy"}
               </div>
             </div>
           </div>
@@ -300,7 +233,11 @@ const Dashboard = () => {
                       : t("dash_sales_yearly")}
                   </h5>
                   <div className="small text-light text-opacity-75">
-                    Period Total: <strong className="text-warning">₹{periodRevenue.toFixed(0)}</strong> •{" "}
+                    Period Total:{" "}
+                    <strong className="text-warning" title={formatInrExact(periodRevenue)}>
+                      {formatInrCompact(periodRevenue)}
+                    </strong>{" "}
+                    •{" "}
                     {periodOrders} order{periodOrders === 1 ? "" : "s"}
                   </div>
                 </div>
@@ -351,7 +288,7 @@ const Dashboard = () => {
                   const pct = Math.round(((pt.revenue || 0) / maxBarSales) * 100);
                   return (
                     <div key={pt.key} className="bar-col" title={pt.tooltip}>
-                      <span className="bar-value">₹{Math.round(pt.revenue || 0)}</span>
+                      <span className="bar-value">{formatInrChartLabel(pt.revenue)}</span>
                       <div className="bar-fill" style={{ height: `${Math.max(4, pct)}%` }}></div>
                       <span className="bar-label">{pt.label}</span>
                     </div>
@@ -373,7 +310,9 @@ const Dashboard = () => {
                   <div key={method} className="mb-2">
                     <div className="d-flex justify-content-between small">
                       <span>{method}</span>
-                      <span>₹{Number(amount || 0).toFixed(0)} ({pct}%)</span>
+                      <span title={formatInrExact(amount, 0)}>
+                        {formatInrCompact(amount)} ({pct}%)
+                      </span>
                     </div>
                     <div className="progress" style={{ height: "7px" }}>
                       <div
@@ -396,7 +335,9 @@ const Dashboard = () => {
                   {data.topSellingItems.map((it) => (
                     <li key={it.itemId || it.name} className="d-flex justify-content-between py-1 border-bottom border-secondary">
                       <span>{it.name}</span>
-                      <span className="text-warning">{it.quantitySold} sold (₹{Number(it.revenue).toFixed(0)})</span>
+                      <span className="text-warning" title={formatInrExact(it.revenue, 0)}>
+                        {it.quantitySold} sold ({formatInrCompact(it.revenue)})
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -404,191 +345,6 @@ const Dashboard = () => {
             </div>
           </div>
         </div>
-
-        {/* Demand Forecasting, Forecast Accuracy & Market Insights (loads asynchronously) */}
-        {!forecast && forecastLoading && (
-          <div className="panel-card border border-warning border-opacity-25 mb-4 d-flex align-items-center justify-content-between">
-            <div>
-              <h5 className="mb-1">
-                <i className="bi bi-cpu text-warning me-2"></i>
-                Demand Forecasting &amp; Market Intelligence
-              </h5>
-              <div className="small text-light text-opacity-75">
-                Computing 7-day / 30-day SKU demand &amp; market basket pairs...
-              </div>
-            </div>
-            <div className="spinner-border spinner-border-sm text-warning"></div>
-          </div>
-        )}
-
-        {!forecast && !forecastLoading && (
-          <div className="panel-card border border-secondary mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div>
-              <h5 className="mb-1 text-white">
-                <i className="bi bi-cpu text-warning me-2"></i>
-                Demand Forecasting &amp; Market Intelligence
-              </h5>
-              <div className="small text-light text-opacity-75">
-                {forecastError || "No forecast is available yet. Try again when the service is ready."}
-              </div>
-            </div>
-            <button
-              className="btn btn-outline-warning btn-sm"
-              onClick={() => loadForecast(true)}
-              disabled={forecastLoading}
-            >
-              {forecastLoading ? "Loading..." : "Try again"}
-            </button>
-          </div>
-        )}
-
-        {forecast && (
-          <div className="panel-card border border-warning border-opacity-25 mb-4">
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary">
-              <div>
-                <h5 className="mb-1 text-white">
-                  <i className="bi bi-cpu text-warning me-2"></i>
-                  {t("dash_forecast_title")}
-                </h5>
-                <div className="small text-light text-opacity-75">
-                  7-day and 30-day demand estimates, stock cover, and frequently paired items
-                </div>
-              </div>
-              <div className="d-flex align-items-center gap-2 flex-wrap">
-                <span className="badge px-3 py-2 bg-warning text-dark">Forecast Accuracy Target: 90%</span>
-                {forecast.forecastAccuracyPercent == null
-                  && !(forecast.itemForecasts || []).some((item) => item.backtestedAccuracyPercent != null) && (
-                    <span className="small text-light text-opacity-75">
-                      Measured accuracy will appear as sales history builds.
-                    </span>
-                  )}
-                {forecast.forecastAccuracyPercent != null && (
-                  <span className="badge px-3 py-2 bg-info text-dark">
-                    <span title={`${forecast.accuracyMethod || "Historical holdout backtest"}. Evaluated ${forecast.accuracySampleUnits || 0} units on ${forecast.accuracySampleSalesDays || 0} sales days.`}>
-                      Store backtest: {forecast.forecastAccuracyPercent}%
-                    </span>
-                  </span>
-                )}
-                <button
-                  className="btn btn-outline-warning btn-sm"
-                  onClick={() => loadForecast(true)}
-                  disabled={forecastLoading}
-                >
-                  {forecastLoading ? "Updating..." : t("dash_refresh_forecast")}
-                </button>
-              </div>
-            </div>
-
-            <div className="row g-3">
-              {/* Left: Clean Predicted Items with 1-Point Why */}
-              <div className="col-lg-8">
-                <div className="d-flex flex-column gap-2">
-                  {(forecast.itemForecasts || []).length === 0 ? (
-                    <div className="bg-dark border border-secondary rounded-3 p-3 text-light text-opacity-75">
-                      No catalog items are available to forecast yet.
-                    </div>
-                  ) : (forecast.itemForecasts || []).slice(0, 5).map((item, idx) => (
-                    <div
-                      key={item.itemId}
-                      className="bg-dark border border-secondary rounded-3 p-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
-                    >
-                      <div style={{ minWidth: "200px", flex: "1 1 240px" }}>
-                        <div className="d-flex align-items-center gap-2 flex-wrap">
-                          <span className="badge bg-secondary">#{idx + 1}</span>
-                          <span className="fw-bold text-white">{item.name}</span>
-                          {item.backtestedAccuracyPercent != null && (
-                            <span
-                              className="badge bg-info text-dark"
-                              title={`${forecast.itemAccuracyMethod || "Historical per-item holdout score"}. This item: ${item.accuracySampleUnits} units across ${item.accuracySampleSalesDays} sales days.`}
-                            >
-                              Backtested: {item.backtestedAccuracyPercent}%
-                            </span>
-                          )}
-                          <span
-                            className={`badge ${
-                              item.trend === "RISING"
-                                ? "bg-success"
-                                : item.trend === "DECLINING"
-                                ? "bg-danger"
-                                : "bg-info text-dark"
-                            }`}
-                          >
-                            {item.trend}
-                          </span>
-                        </div>
-                        <div className="small text-light text-opacity-75 mt-1">
-                          <i className="bi bi-lightbulb text-warning me-1"></i>
-                          {item.whyReason || "Estimated from recent sales velocity"}
-                        </div>
-                      </div>
-
-                      <div className="d-flex align-items-center gap-3 flex-wrap">
-                        <div className="text-end">
-                          <div className="fw-bold text-warning">
-                            {item.predictedNext7Days} units <small className="text-light text-opacity-75">/ 7d</small>
-                          </div>
-                          <div className="small text-light text-opacity-75">
-                            {item.predictedNext30Days} units / 30d
-                          </div>
-                        </div>
-
-                        <div className="text-end" style={{ minWidth: "88px" }}>
-                          <span className={`badge d-block mb-1 ${item.daysUntilStockout <= 7 ? "bg-danger" : "bg-secondary"}`}>
-                            Stock: {item.currentStock} ({item.daysUntilStockout >= 99 ? "OK" : `${item.daysUntilStockout}d`})
-                          </span>
-                          <span className={`small fw-bold ${item.suggestedReorderQty > 0 ? "text-info" : "text-success"}`}>
-                            {item.suggestedReorderQty > 0 ? `Reorder +${item.suggestedReorderQty}` : "Stock OK"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Right: Concise 1-Point Picks & Quick Action */}
-              <div className="col-lg-4">
-                <div className="bg-dark border border-secondary rounded-3 p-3 h-100 d-flex flex-column justify-content-between">
-                  <div>
-                    <h6 className="small text-uppercase text-warning fw-bold mb-2">
-                      <i className="bi bi-bullseye me-1"></i>
-                      Next-Order Quick Picks
-                    </h6>
-                    {forecast.marketInsights && Array.isArray(forecast.marketInsights.nextHotItems) && (
-                      <ul className="list-unstyled small mb-3 d-flex flex-column gap-2">
-                        {forecast.marketInsights.nextHotItems.map((h, i) => (
-                          <li key={i} className="p-2 rounded bg-secondary bg-opacity-25 border border-secondary text-light">
-                            <i className="bi bi-arrow-up-right-circle text-info me-2"></i>
-                            {h}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {forecast.marketInsights?.pricingAndStockAction && (
-                      <div className="p-2 rounded bg-warning bg-opacity-10 border border-warning border-opacity-50 small text-warning">
-                        <strong>Action:</strong> {forecast.marketInsights.pricingAndStockAction}
-                      </div>
-                    )}
-                  </div>
-
-                  {(forecast.marketBundles || []).length > 0 && (
-                    <div className="border-top border-secondary pt-2 mt-3 small">
-                      <strong className="text-success d-block mb-1">
-                        Frequently Bought Together:
-                      </strong>
-                      {forecast.marketBundles.slice(0, 3).map((b, idx) => (
-                        <div key={idx} className="d-flex justify-content-between py-1">
-                          <span className="text-light">{b.combo}</span>
-                          <span className="badge bg-success">Together in {b.confidencePercent}% of bills</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Multimodal AI Chatbot + Low Stock Row */}
         <div className="row g-3 mb-4">
@@ -668,7 +424,7 @@ const Dashboard = () => {
                   <tr key={order.orderId}>
                     <td>{order.orderId}</td>
                     <td>{order.customerName}</td>
-                    <td>₹{Number(order.grandTotal || 0).toFixed(2)}</td>
+                    <td>{formatInrExact(order.grandTotal)}</td>
                     <td>
                       <span className="badge bg-info text-dark">{order.paymentMethod}</span>
                     </td>

@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { createPromo, deletePromo, fetchPromos, togglePromo } from "../../service/PromoService";
 import { fetchAuditLogs } from "../../service/AuditService";
 import { fetchTopCustomers } from "../../service/CustomerService";
 import { fetchDashboardData } from "../../service/Dashboard";
+import { updateLoyaltySettings } from "../../service/SettingsService";
+import { AppContext } from "../../context/AppContext";
+import { formatInrCompact, formatInrExact } from "../../util/formatCurrency";
+import { estimateEarnedLoyaltyPoints, getStoreLoyaltyPolicy } from "../../util/loyaltyConfig";
 
 const formatActivityEntry = (log) => {
   const action = log.action || "";
@@ -97,6 +101,7 @@ const formatActivityEntry = (log) => {
 };
 
 const ManagePromos = () => {
+  const { storeSettings, setStoreSettings } = useContext(AppContext);
   const [promos, setPromos] = useState([]);
   const [logs, setLogs] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -104,6 +109,12 @@ const ManagePromos = () => {
   const [activeTab, setActiveTab] = useState("promos");
   const [activityFilter, setActivityFilter] = useState("all");
   const [activitySearch, setActivitySearch] = useState("");
+  const [loyaltySaving, setLoyaltySaving] = useState(false);
+  const [loyaltyDraft, setLoyaltyDraft] = useState(() => getStoreLoyaltyPolicy(storeSettings));
+
+  useEffect(() => {
+    setLoyaltyDraft(getStoreLoyaltyPolicy(storeSettings));
+  }, [storeSettings]);
   const [form, setForm] = useState({
     code: "",
     discountType: "PERCENTAGE",
@@ -176,6 +187,40 @@ const ManagePromos = () => {
     }
   };
 
+  const handleToggleLoyalty = async () => {
+    setLoyaltySaving(true);
+    try {
+      const nextEnabled = !loyaltyDraft.toggledOn;
+      const res = await updateLoyaltySettings({ loyaltyEnabled: nextEnabled });
+      setStoreSettings(res.data);
+      toast.success(nextEnabled ? "Loyalty points program activated" : "Loyalty points program paused");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to update loyalty program");
+    } finally {
+      setLoyaltySaving(false);
+    }
+  };
+
+  const handleSaveLoyaltyRules = async (e) => {
+    e.preventDefault();
+    setLoyaltySaving(true);
+    try {
+      const res = await updateLoyaltySettings({
+        loyaltyEnabled: loyaltyDraft.toggledOn,
+        loyaltyEarnPercent: Number(loyaltyDraft.earnPercent),
+        loyaltyPointValue: Number(loyaltyDraft.pointValue),
+        loyaltyMinOrderAmount: Number(loyaltyDraft.minOrderAmount || 0),
+        loyaltyValidUntil: loyaltyDraft.validUntil || null,
+      });
+      setStoreSettings(res.data);
+      toast.success("Loyalty points rules saved");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to save loyalty rules");
+    } finally {
+      setLoyaltySaving(false);
+    }
+  };
+
   const handleDelete = async (id) => {
     try {
       await deletePromo(id);
@@ -239,44 +284,65 @@ const ManagePromos = () => {
           <div className="col-xl-3 col-sm-6">
             <div className="p-3 rounded-3 bg-secondary bg-opacity-25 border border-warning border-opacity-50 h-100">
               <div className="small text-light text-opacity-75">Total Lifetime Earned</div>
-              <div className="fs-4 fw-bold text-warning">
-                ₹{Number(earnings.totalRevenue || 0).toFixed(2)}
+              <div className="fs-4 fw-bold text-warning" title={formatInrExact(earnings.totalRevenue)}>
+                {formatInrCompact(earnings.totalRevenue)}
               </div>
               <div className="small text-info">
-                {earnings.totalCompletedOrders ?? 0} completed orders
+                {formatInrExact(earnings.totalRevenue, 0)} • {earnings.totalCompletedOrders ?? 0} completed orders
               </div>
             </div>
           </div>
           <div className="col-xl-3 col-sm-6">
             <div className="p-3 rounded-3 bg-secondary bg-opacity-25 border border-secondary h-100">
               <div className="small text-light text-opacity-75">This Month Earned</div>
-              <div className="fs-4 fw-bold text-success">
-                ₹{Number(earnings.monthSales || 0).toFixed(2)}
+              <div className="fs-4 fw-bold text-success" title={formatInrExact(earnings.monthSales)}>
+                {formatInrCompact(earnings.monthSales)}
               </div>
               <div className="small text-light text-opacity-75">
-                {earnings.monthOrderCount ?? 0} orders this month
+                {formatInrExact(earnings.monthSales, 0)} • {earnings.monthOrderCount ?? 0} orders this month
               </div>
             </div>
           </div>
           <div className="col-xl-3 col-sm-6">
             <div className="p-3 rounded-3 bg-secondary bg-opacity-25 border border-secondary h-100">
               <div className="small text-light text-opacity-75">Today Earned</div>
-              <div className="fs-4 fw-bold text-info">
-                ₹{Number(earnings.todaySales || 0).toFixed(2)}
+              <div className="fs-4 fw-bold text-info" title={formatInrExact(earnings.todaySales)}>
+                {formatInrCompact(earnings.todaySales)}
               </div>
-              <div className="small text-light text-opacity-75">
-                Avg bill: ₹{Number(earnings.averageOrderValue || 0).toFixed(0)}
+              <div
+                className="small text-light text-opacity-75"
+                title={`Exact avg bill: ${formatInrExact(earnings.averageOrderValue, 0)}`}
+              >
+                Avg bill: {formatInrCompact(earnings.averageOrderValue)}
               </div>
             </div>
           </div>
           <div className="col-xl-3 col-sm-6">
             <div className="p-3 rounded-3 bg-secondary bg-opacity-25 border border-secondary h-100">
-              <div className="small text-light text-opacity-75">Payment Channels</div>
-              <div className="fw-bold text-white mt-1">
-                Cash: ₹{Number(earnings.cashEarnedTotal || 0).toFixed(0)}
+              <div className="small text-light text-opacity-75 mb-1">Payment Channels</div>
+              <div
+                className="d-flex justify-content-between align-items-baseline gap-2"
+                title={`Exact Cash: ${formatInrExact(earnings.cashEarnedTotal, 0)}`}
+              >
+                <span className="small text-light text-opacity-75">Cash</span>
+                <span className="fw-bold text-white">
+                  {formatInrCompact(earnings.cashEarnedTotal)}{" "}
+                  <small className="fw-normal text-light text-opacity-50">
+                    ({formatInrExact(earnings.cashEarnedTotal, 0)})
+                  </small>
+                </span>
               </div>
-              <div className="fw-bold text-info">
-                UPI: ₹{Number(earnings.upiEarnedTotal || 0).toFixed(0)}
+              <div
+                className="d-flex justify-content-between align-items-baseline gap-2 mt-1"
+                title={`Exact UPI: ${formatInrExact(earnings.upiEarnedTotal, 0)}`}
+              >
+                <span className="small text-light text-opacity-75">UPI</span>
+                <span className="fw-bold text-info">
+                  {formatInrCompact(earnings.upiEarnedTotal)}{" "}
+                  <small className="fw-normal text-light text-opacity-50">
+                    ({formatInrExact(earnings.upiEarnedTotal, 0)})
+                  </small>
+                </span>
               </div>
             </div>
           </div>
@@ -284,7 +350,122 @@ const ManagePromos = () => {
       )}
 
       {activeTab === "promos" && (
-        <div className="row g-4">
+        <>
+          <div className="card bg-secondary bg-opacity-10 border border-warning border-opacity-50 text-light p-3 mb-4">
+            <form onSubmit={handleSaveLoyaltyRules}>
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                  <h5 className="mb-0 text-warning">
+                    <i className="bi bi-award me-2" aria-hidden="true"></i>
+                    Loyalty Points Program
+                  </h5>
+                  <span
+                    className={`badge ${
+                      loyaltyDraft.active ? "bg-success" : loyaltyDraft.expired ? "bg-danger" : "bg-secondary"
+                    }`}
+                  >
+                    {loyaltyDraft.active ? "ACTIVE" : loyaltyDraft.expired ? "EXPIRED" : "DISABLED"}
+                  </span>
+                </div>
+                <div className="d-flex align-items-center gap-2">
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${loyaltyDraft.toggledOn ? "btn-outline-danger" : "btn-success"}`}
+                    onClick={handleToggleLoyalty}
+                    disabled={loyaltySaving}
+                  >
+                    {loyaltyDraft.toggledOn ? "Disable Loyalty" : "Enable Loyalty"}
+                  </button>
+                  <button type="submit" className="btn btn-warning btn-sm fw-semibold" disabled={loyaltySaving}>
+                    {loyaltySaving ? "Saving..." : "Save Loyalty Rules"}
+                  </button>
+                </div>
+              </div>
+
+              <div className={`row g-2 align-items-end ${loyaltyDraft.toggledOn ? "" : "opacity-50"}`}>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-light text-opacity-75 mb-1">Earn Rate (%)</label>
+                  <input
+                    type="number"
+                    min={0.1}
+                    max={50}
+                    step="0.1"
+                    disabled={!loyaltyDraft.toggledOn}
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={loyaltyDraft.earnPercent}
+                    onChange={(e) => setLoyaltyDraft((prev) => ({ ...prev, earnPercent: e.target.value }))}
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-light text-opacity-75 mb-1">1 Point Value (₹)</label>
+                  <input
+                    type="number"
+                    min={0.1}
+                    max={1000}
+                    step="0.5"
+                    disabled={!loyaltyDraft.toggledOn}
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={loyaltyDraft.pointValue}
+                    onChange={(e) => setLoyaltyDraft((prev) => ({ ...prev, pointValue: e.target.value }))}
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-light text-opacity-75 mb-1">Min Order (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    step="10"
+                    disabled={!loyaltyDraft.toggledOn}
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={loyaltyDraft.minOrderAmount}
+                    onChange={(e) => setLoyaltyDraft((prev) => ({ ...prev, minOrderAmount: e.target.value }))}
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-light text-opacity-75 mb-1">Valid Until (When Active)</label>
+                  <input
+                    type="date"
+                    disabled={!loyaltyDraft.toggledOn}
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={loyaltyDraft.validUntil}
+                    onChange={(e) => setLoyaltyDraft((prev) => ({ ...prev, validUntil: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="small text-info mt-2">
+                {loyaltyDraft.active ? (
+                  <>
+                    On ₹1,000 bill → earns{" "}
+                    <strong>
+                      {estimateEarnedLoyaltyPoints(
+                        getStoreLoyaltyPolicy({
+                          loyaltyEnabled: true,
+                          loyaltyEarnPercent: Number(loyaltyDraft.earnPercent),
+                          loyaltyPointValue: Number(loyaltyDraft.pointValue),
+                          loyaltyMinOrderAmount: Number(loyaltyDraft.minOrderAmount || 0),
+                          loyaltyValidUntil: loyaltyDraft.validUntil,
+                        }),
+                        1000
+                      )}{" "}
+                      pts
+                    </strong>{" "}
+                    (1 pt = ₹{Number(loyaltyDraft.pointValue) || 1} discount
+                    {Number(loyaltyDraft.minOrderAmount) > 0 ? `, orders ₹${loyaltyDraft.minOrderAmount}+` : ", all orders"}
+                    {loyaltyDraft.validUntil ? `, until ${loyaltyDraft.validUntil}` : ""})
+                  </>
+                ) : (
+                  <span className="text-secondary">
+                    {loyaltyDraft.expired
+                      ? `Expired on ${loyaltyDraft.validUntil}. Clear or extend the date to resume.`
+                      : "Loyalty points issuing and redemption are currently paused."}
+                  </span>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="row g-4">
           <div className="col-lg-4">
             <div className="card bg-secondary bg-opacity-10 text-light border-secondary p-4">
               <h5 className="mb-3">
@@ -419,7 +600,8 @@ const ManagePromos = () => {
               </table>
             </div>
           </div>
-        </div>
+          </div>
+        </>
       )}
 
       {activeTab === "customers" && (
@@ -445,7 +627,9 @@ const ManagePromos = () => {
                     <td className="fw-semibold">{c.name}</td>
                     <td>{c.phoneNumber}</td>
                     <td>{c.visitCount}</td>
-                    <td className="text-success fw-bold">₹{Number(c.totalSpent || 0).toFixed(2)}</td>
+                    <td className="text-success fw-bold" title={formatInrExact(c.totalSpent)}>
+                      {formatInrCompact(c.totalSpent, 2)}
+                    </td>
                     <td><span className="badge bg-warning text-dark">{c.loyaltyPoints} pts</span></td>
                   </tr>
                 ))

@@ -1,0 +1,77 @@
+.loyalty-points-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 193, 7, 0.42);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(33, 37, 41, 0.98), rgba(28, 35, 39, 0.94));
+}
+
+.loyalty-balance {
+  color: #ffd65a;
+  font-size: 0.76rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.loyalty-redeem-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #e9edf2;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: text;
+}
+
+.loyalty-points-input {
+  display: inline-flex;
+  min-width: 94px;
+  height: 34px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid #59636b;
+  border-radius: 9px;
+  background: #171c20;
+  color: #aeb8c2;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.loyalty-points-input:focus-within {
+  border-color: #ffc107;
+  box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.15);
+}
+
+.loyalty-redeem-input {
+  width: 4.5ch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.loyalty-redeem-input::-webkit-inner-spin-button,
+.loyalty-redeem-input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.loyalty-redeem-input { -moz-appearance: textfield; }
+
+@media (max-width: 420px) {
+  .loyalty-points-card { align-items: flex-start; }
+  .loyalty-redeem-control { margin-left: auto; }
+}

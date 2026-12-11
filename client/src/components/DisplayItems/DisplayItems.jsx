@@ -68,6 +68,7 @@ const DisplayItems = ({ selectedCategory, searchText = "", onClearFilters }) => 
                 lowStock={item.lowStock}
                 sku={item.sku}
                 gstRate={item.gstRate ?? 5}
+                itemDescription={item.description || ""}
               />
             </div>
           ))}

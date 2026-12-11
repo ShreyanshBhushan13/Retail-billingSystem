@@ -1,10 +1,10 @@
-﻿# ðŸ›’ Retail Billing Software (AI-Powered POS System)
+# ÃƒÆ’Ã‚Â°Ãƒâ€¦Ã‚Â¸ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂºÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Retail Billing Software (AI-Powered POS System)
 
-A full-stack, production-styled **Retail Billing & POS Application** built with **Spring Boot 3.2.5**, **React 19 (Vite)**, **MySQL**, **Razorpay**, and **Google Gemini 3.5 Flash Lite**.
+A full-stack, production-styled **Retail Billing & POS Application** built with **Spring Boot 3.5.16**, **React 19 (Vite)**, **MySQL**, **Razorpay**, and **Google Gemini 3.5 Flash Lite**.
 
 ---
 
-## âœ¨ Key Features
+## ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¨ Key Features
 
 ### 1. Core POS & Checkout Engineering
 - **Real-Time Inventory Deduction & Concurrency Safety:** Orders deduct `stockQuantity` inside `@Transactional` using pessimistic row locking (`LockModeType.PESSIMISTIC_WRITE`) to prevent overselling.
@@ -15,7 +15,7 @@ A full-stack, production-styled **Retail Billing & POS Application** built with 
 - **Barcode / SKU Scan & Bulk CSV Import:** Scan SKU/barcodes directly at checkout or bulk-import inventory via `.csv` upload.
 
 ### 2. Customer Loyalty, Promos, Refunds & Governance
-- **Customer Loyalty Lookup:** Auto-lookup returning customers by phone number, earn 1 point per â‚¹100 spent, and redeem points at checkout.
+- **Customer Loyalty Lookup:** Auto-lookup returning customers by phone number, earn 1 point per ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¹100 spent, and redeem points at checkout.
 - **Promo Codes:** Admin-managed percentage/flat coupons with minimum order caps and expiry dates.
 - **Order Refunds, Filters & CSV Export:** Filter orders by keyword, payment method, status, and date range; export CSV; view/print tax receipts; issue refunds that restore stock and revert loyalty points.
 - **Audit Trail:** Tracks order creation, refunds, restocks, item deletions, and promo changes with cashier/admin identity.
@@ -51,20 +51,46 @@ AI requests use your Google AI Studio quota and may be subject to its limits or 
 
 ---
 
-## ðŸš€ Running Locally
+## ÃƒÆ’Ã‚Â°Ãƒâ€¦Ã‚Â¸Ãƒâ€¦Ã‚Â¡ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ Running Locally
 
-### Zero-Setup Local Run (`dev` profile with persistent H2 + seeded catalog)
+### Start the full app with one command
+From the workspace folder that contains this project folder, run:
+```powershell
+npm run dev
+```
+This starts the Spring Boot backend and Vite frontend together. Open `http://127.0.0.1:5173`. Java 17+ and Maven must be installed, and frontend dependencies must be installed once with `cd Retail-billingSystem-main/client; npm install` from the workspace folder.
+
+### Zero-Setup Development Run (`dev` profile with persistent H2)
 ```powershell
 .\mvnw spring-boot:run "-Dspring-boot.run.profiles=dev,local"
 ```
-Default seeded accounts:
-- **Admin:** `admin@store.com` / `admin123`
-- **Cashier:** `cashier@store.com` / `cashier123`
-- **Sample Promo Code:** `SAVE10`
+### Sign up and roles
+The login page has a **Sign up** link. On a fresh database, the first signup becomes the admin and opens **Team roles and access**. Admins can create cashier accounts directly from that page by entering the cashier's name, email, and password; the cashier can then sign in with those credentials. Later self signups wait for admin approval. Passwords must be 8 to 64 characters. No demo accounts or email setup are used.
 
-### Backend (MySQL)
+This is currently a single-store app, not a multi-store system. The first signup is the store's administrator; later signups become pending users in that same app. Products, inventory, orders, categories, and store settings are shared globally, so another signup does not create a new store or a separate catalog.
+
+Import `postman_collection.json` for the combined account, cashier, store, and Gemini requests. For an admin already created in the app, set the `userId` and `password` collection variables, send **Admin sign in**, then send **Admin creates cashier account** or a store/Gemini request.
+
+Keep `JWT_SECRET_KEY` unique and at least 32 characters; startup rejects the development fallback outside `dev`, `local`, or `mysql-dev` profiles.
+
 ```powershell
 .\mvnw spring-boot:run
+```
+
+### Backend (MySQL development profile)
+Set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` for your local MySQL server. Use the same Postman account flow:
+```powershell
+mvn spring-boot:run "-Dspring-boot.run.profiles=mysql-dev,local"
+```
+
+### Database backup and restore
+Manage ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Settings can download a Retail POS JSON backup and restore one. A restore replaces rows in the connected schema, so keep a current backup and restore only a matching backup for that database. The opt-in MySQL integration test runs against a uniquely named temporary schema and removes it after the test.
+
+The MySQL schema uses Flyway migration `V2__inventory_lifecycle_and_purchase_orders.sql`; existing non-empty schemas are baselined at version 1. H2 development runs keep Flyway disabled. Hibernate `ddl-auto=update` remains enabled for compatibility with older installations while the existing core schema is brought under full migration control.
+
+To verify MySQL backup/restore on your machine, run this only if the configured MySQL user can create and drop databases:
+```powershell
+mvn test "-Dmysql.backup.integration=true" -Dtest=DatabaseBackupMySqlIntegrationTest
 ```
 
 ### Frontend

@@ -5,19 +5,59 @@ import { useContext, useEffect, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 import { LANGUAGES } from "../../i18n/translations";
 import { fetchAiAnomalies } from "../../service/AiService";
+import { fetchRecentCashierLogins } from "../../service/UserService";
+import ChangePasswordModal from "../ChangePasswordModal/ChangePasswordModal";
 import {
   countUnreadNotifications,
+  DISMISSED_NOTIFICATIONS_KEY,
+  dismissNotification as persistNotificationDismissed,
+  dismissNotifications as persistManyDismissed,
   markAllNotificationsSeen as persistAllSeen,
   markNotificationSeen as persistNotificationSeen,
   notificationKey,
+  readDismissedNotifications,
   readSeenNotifications,
   SEEN_NOTIFICATIONS_KEY,
 } from "../../service/notificationReadState.js";
 
+const MAX_BELL_NOTIFICATIONS = 6;
+
+const getNotificationMeta = (item) => {
+  if (item.type === "cashier-login") {
+    return {
+      icon: "bi-person-check-fill",
+      toneClass: "is-login",
+      label: "Cashier Sign-In",
+    };
+  }
+  if (item.type === "STOCK_UPDATED") {
+    return {
+      icon: "bi-box2-heart-fill",
+      toneClass: "is-restock",
+      label: "Stock Update",
+    };
+  }
+  if (item.severity === "HIGH") {
+    return {
+      icon: "bi-exclamation-triangle-fill",
+      toneClass: "is-danger",
+      label: "Critical Stock",
+    };
+  }
+  return {
+    icon: "bi-box-seam-fill",
+    toneClass: "is-warning",
+    label: "Low Stock",
+  };
+};
+
 const Menubar = () => {
   const { setAuthData, auth, storeSettings, language, setLanguage, t } = useContext(AppContext);
-  const [notifications, setNotifications] = useState([]);
+  const [anomalyNotifications, setAnomalyNotifications] = useState([]);
+  const [cashierLoginNotifications, setCashierLoginNotifications] = useState([]);
   const [seenNotifications, setSeenNotifications] = useState(readSeenNotifications);
+  const [dismissedNotifications, setDismissedNotifications] = useState(readDismissedNotifications);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -31,24 +71,43 @@ const Menubar = () => {
   const isActive = (path) => location.pathname === path;
   const isAdmin = auth.role === "ROLE_ADMIN";
   const isAdminSection = ["/items", "/category", "/promos", "/users", "/settings"].includes(location.pathname);
-  const notificationTitle = "Store Notifications";
-  const unreadCount = countUnreadNotifications(notifications, seenNotifications);
+  const allNotifications = [
+    ...(isAdmin && auth.token ? cashierLoginNotifications : []),
+    ...anomalyNotifications,
+  ];
+  const visibleNotifications = allNotifications.filter(
+    (item) => !dismissedNotifications.has(notificationKey(item))
+  );
+  const displayedNotifications = visibleNotifications.slice(0, MAX_BELL_NOTIFICATIONS);
+  const notificationTitle = t("notifications_title");
+  const unreadCount = countUnreadNotifications(visibleNotifications, seenNotifications, dismissedNotifications);
 
   const markNotificationSeen = (key) => {
-    setSeenNotifications((current) => {
-      return persistNotificationSeen(current, key);
-    });
+    setSeenNotifications((current) => persistNotificationSeen(current, key));
   };
 
   const markAllNotificationsSeen = () => {
-    setSeenNotifications((current) => {
-      return persistAllSeen(current, notifications);
-    });
+    setSeenNotifications((current) => persistAllSeen(current, visibleNotifications));
+  };
+
+  const handleDismissNotification = (event, key) => {
+    event.stopPropagation();
+    setDismissedNotifications((current) => persistNotificationDismissed(current, key));
+    setSeenNotifications((current) => persistNotificationSeen(current, key));
+  };
+
+  const handleClearReadNotifications = () => {
+    const readKeys = visibleNotifications
+      .map(notificationKey)
+      .filter((key) => seenNotifications.has(key));
+    if (!readKeys.length) return;
+    setDismissedNotifications((current) => persistManyDismissed(current, readKeys));
   };
 
   useEffect(() => {
     const syncSeenNotifications = (event) => {
       if (event.key === SEEN_NOTIFICATIONS_KEY) setSeenNotifications(readSeenNotifications());
+      if (event.key === DISMISSED_NOTIFICATIONS_KEY) setDismissedNotifications(readDismissedNotifications());
     };
     window.addEventListener("storage", syncSeenNotifications);
     return () => window.removeEventListener("storage", syncSeenNotifications);
@@ -59,7 +118,10 @@ const Menubar = () => {
     const refreshNotifications = async () => {
       try {
         const response = await fetchAiAnomalies();
-        if (active) setNotifications(Array.isArray(response.data?.alerts) ? response.data.alerts : []);
+        if (!active) return;
+        const alerts = Array.isArray(response.data?.alerts) ? response.data.alerts : [];
+        const stockUpdates = Array.isArray(response.data?.stockUpdates) ? response.data.stockUpdates : [];
+        setAnomalyNotifications([...alerts, ...stockUpdates]);
       } catch {
         // Keep the last known notification list if the API is temporarily unavailable.
       }
@@ -73,25 +135,64 @@ const Menubar = () => {
     };
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!isAdmin || !auth.token) return undefined;
+    let active = true;
+
+    const refreshCashierLogins = async () => {
+      try {
+        const response = await fetchRecentCashierLogins();
+        if (!active) return;
+        const rows = Array.isArray(response.data) ? response.data : [];
+        const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+        const recentRows = rows.filter(
+          (row) => !row.createdAt || new Date(row.createdAt).getTime() >= cutoffMs
+        );
+        const latestByCashier = new Map();
+        for (const row of recentRows) {
+          const emailKey = (row.actorEmail || "cashier").toLowerCase();
+          const existing = latestByCashier.get(emailKey);
+          if (!existing) {
+            latestByCashier.set(emailKey, { latest: row, count: 1 });
+          } else {
+            existing.count += 1;
+          }
+        }
+        setCashierLoginNotifications(
+          Array.from(latestByCashier.values())
+            .slice(0, 2)
+            .map(({ latest, count }) => ({
+              type: "cashier-login",
+              itemId: latest.id,
+              severity: "INFO",
+              title: `${latest.actorEmail || "Store cashier"} signed in`,
+              detail: `${latest.createdAt ? new Date(latest.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Recent"}${count > 1 ? ` • ${count} logins today` : ""}`,
+            }))
+        );
+      } catch {
+        // A failed audit poll should not interfere with cashier/admin sign-in or other notifications.
+      }
+    };
+
+    refreshCashierLogins();
+    const intervalId = window.setInterval(refreshCashierLogins, 10_000);
+    return () => { active = false; window.clearInterval(intervalId); };
+  }, [auth.token, isAdmin]);
+
   return (
+    <>
     <nav className="navbar navbar-expand-lg navbar-dark bg-dark px-3">
-      <Link className="navbar-brand d-flex align-items-center gap-2 me-2" to="/dashboard">
-        <img
-          src={storeSettings?.logoUrl || assets.logo}
-          alt="Logo"
-          width="34"
-          height="34"
-          className="rounded object-fit-cover border border-warning border-opacity-50"
-          onError={(e) => {
-            e.currentTarget.src = assets.logo;
-          }}
-        />
-        <span
-          className="fw-bold text-warning text-truncate"
-          style={{ fontSize: "0.95rem", maxWidth: "145px" }}
-          title={storeSettings?.shopName || "Retail POS"}
-        >
-          {storeSettings?.shopName || "Retail POS"}
+      <Link
+        className="navbar-brand d-flex align-items-center me-3 py-1"
+        to="/dashboard"
+        title="HisabKitab — Smart Billing. Smarter Business."
+      >
+        <span className="bg-white rounded-2 px-2 py-1 d-inline-flex align-items-center shadow-sm">
+          <img
+            src={assets.brandLogo}
+            alt="HisabKitab"
+            style={{ height: "30px", width: "auto", objectFit: "contain", display: "block" }}
+          />
         </span>
       </Link>
       <button
@@ -101,7 +202,7 @@ const Menubar = () => {
         data-bs-target="#navbarNav"
         aria-controls="navbarNav"
         aria-expanded="false"
-        aria-label="Toggle navigation"
+        aria-label={t("nav_toggle")}
       >
         <span className="navbar-toggler-icon"></span>
       </button>
@@ -126,10 +227,17 @@ const Menubar = () => {
                 data-bs-toggle="dropdown"
                 aria-expanded="false"
               >
-                Manage
+                {t("nav_manage")}
               </button>
               <ul className="dropdown-menu dropdown-menu-dark shadow border-secondary">
                 <li><Link className="dropdown-item" to="/items">{t("nav_items")}</Link></li>
+                <li>
+                  <Link className="dropdown-item" to="/items?view=ai">
+                    <i className="bi bi-stars me-2 text-info" aria-hidden="true"></i>
+                    {t("nav_ai_inventory")}
+                  </Link>
+                </li>
+                <li><Link className="dropdown-item" to="/items?view=reports"><i className="bi bi-bar-chart-line me-2 text-warning" aria-hidden="true"></i>{t("nav_inventory_reports")}</Link></li>
                 <li><Link className="dropdown-item" to="/category">{t("nav_categories")}</Link></li>
                 <li><Link className="dropdown-item" to="/promos">{t("nav_promos")}</Link></li>
                 <li><Link className="dropdown-item" to="/users">{t("nav_users")}</Link></li>
@@ -144,62 +252,105 @@ const Menubar = () => {
               {t("nav_orders")}
             </Link>
           </li>
+          <li className="nav-item">
+            <Link className={`nav-link ${isActive("/forecast") ? "fw-bold text-warning bg-warning bg-opacity-10" : ""}`} to="/forecast">
+              <i className="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>{t("nav_forecast")}
+            </Link>
+          </li>
         </ul>
 
         <ul className="navbar-nav ms-auto align-items-center flex-row gap-2">
           <li className="nav-item dropdown">
             <button
-              className="nav-link dropdown-toggle d-flex align-items-center gap-1 border-0 bg-transparent"
+              className="nav-link yt-bell-btn d-flex align-items-center gap-1 border-0 bg-transparent position-relative"
               id="stockNotificationsDropdown"
               type="button"
               data-bs-toggle="dropdown"
+              data-bs-auto-close="outside"
               aria-expanded="false"
-              aria-label={`${notificationTitle}: ${unreadCount} new alerts`}
+              aria-label={`${notificationTitle}: ${t("notifications_aria").replace("{count}", unreadCount)}`}
+              title={notificationTitle}
             >
-              <i className="bi bi-bell-fill text-warning"></i>
-              <span>{notificationTitle}</span>
-              <span className={`badge ${unreadCount > 0 ? "bg-danger" : "bg-secondary"}`}>
-                {unreadCount}
-              </span>
+              <i className="bi bi-bell-fill text-warning fs-6"></i>
+              {unreadCount > 0 && (
+                <span className="yt-bell-badge badge rounded-pill bg-danger">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
             </button>
-            <ul className="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow border-secondary" aria-labelledby="stockNotificationsDropdown">
-              <li className="d-flex align-items-center justify-content-between px-3 py-2">
-                <h6 className="dropdown-header text-warning p-0 m-0">{notificationTitle}</h6>
-                {unreadCount > 0 && (
-                  <button type="button" className="btn btn-sm btn-link text-info p-0" onClick={markAllNotificationsSeen}>
-                    Mark all seen
-                  </button>
-                )}
-              </li>
-              {notifications.length === 0 ? (
-                <li><span className="dropdown-item-text small text-light text-opacity-75">No stock or sales alerts.</span></li>
+            <div className="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow-lg yt-notif-menu p-0" aria-labelledby="stockNotificationsDropdown">
+              <div className="yt-notif-header">
+                <span className="fw-semibold text-white">Notifications</span>
+                <div className="d-flex align-items-center gap-2">
+                  {unreadCount > 0 && (
+                    <button type="button" className="btn btn-sm btn-link text-info p-0 text-decoration-none" onClick={markAllNotificationsSeen}>
+                      Mark all read
+                    </button>
+                  )}
+                  {visibleNotifications.some((n) => seenNotifications.has(notificationKey(n))) && (
+                    <button type="button" className="btn btn-sm btn-link text-secondary p-0 text-decoration-none" onClick={handleClearReadNotifications}>
+                      Clear read
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {displayedNotifications.length === 0 ? (
+                <div className="yt-notif-empty">
+                  <i className="bi bi-bell-slash d-block fs-4 mb-1 text-secondary"></i>
+                  {t("notifications_none")}
+                </div>
               ) : (
-                <>
-                  {notifications.slice(0, 6).map((item) => {
-                    const isCritical = item.severity === "HIGH";
+                <div className="yt-notif-list">
+                  {displayedNotifications.map((item) => {
                     const key = notificationKey(item);
                     const isSeen = seenNotifications.has(key);
+                    const meta = getNotificationMeta(item);
                     return (
-                      <li key={key}>
-                        <button
-                          type="button"
-                          className={`dropdown-item small text-wrap text-start py-2 ${isSeen ? "opacity-50" : ""}`}
-                          onClick={() => markNotificationSeen(key)}
-                          aria-pressed={isSeen}
-                          title={isSeen ? "Seen" : "Mark as seen"}
-                        >
-                          <strong className={isSeen ? "text-secondary" : isCritical ? "text-danger" : "text-warning"}>{item.title}</strong>
-                          <span className="d-block text-light text-opacity-75">{item.detail}</span>
-                        </button>
-                      </li>
+                      <div
+                        key={key}
+                        className={`yt-notif-row ${isSeen ? "is-read" : "is-unread"}`}
+                        onClick={() => markNotificationSeen(key)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            markNotificationSeen(key);
+                          }
+                        }}
+                      >
+                        <span className={`yt-notif-avatar ${meta.toneClass}`} aria-hidden="true">
+                          <i className={`bi ${meta.icon}`}></i>
+                        </span>
+                        <div className="yt-notif-content">
+                          <div className="yt-notif-title">{item.title}</div>
+                          <div className="yt-notif-detail">{item.detail}</div>
+                        </div>
+                        <div className="yt-notif-meta">
+                          {!isSeen && <span className="yt-unread-dot" aria-label="Unread" />}
+                          <button
+                            type="button"
+                            className="yt-dismiss-btn"
+                            aria-label="Dismiss notification"
+                            title="Dismiss"
+                            onClick={(e) => handleDismissNotification(e, key)}
+                          >
+                            <i className="bi bi-x-lg" aria-hidden="true"></i>
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
-                  {notifications.length > 6 && (
-                    <li><span className="dropdown-item-text small text-light text-opacity-75">+{notifications.length - 6} more alerts</span></li>
-                  )}
-                </>
+                </div>
               )}
-            </ul>
+
+              {visibleNotifications.length > MAX_BELL_NOTIFICATIONS && (
+                <div className="yt-notif-footer">
+                  Showing {MAX_BELL_NOTIFICATIONS} of {visibleNotifications.length} alerts — dismiss or clear read for more
+                </div>
+              )}
+            </div>
           </li>
 
           {/* Global Language Switcher */}
@@ -209,7 +360,7 @@ const Menubar = () => {
               style={{ width: "auto", fontSize: "0.76rem" }}
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              title="App & AI Language"
+              title={t("language_title")}
             >
               {LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
@@ -221,7 +372,7 @@ const Menubar = () => {
 
           <li className="nav-item">
             <span className={`badge ${isAdmin ? "bg-warning text-dark" : "bg-info text-dark"}`}>
-              {isAdmin ? "ADMIN" : "CASHIER"}
+              {isAdmin ? t("role_admin").toUpperCase() : t("role_cashier").toUpperCase()}
             </span>
           </li>
 
@@ -245,7 +396,7 @@ const Menubar = () => {
               <li>
                 <span className="dropdown-item-text text-warning small fw-semibold">
                   <i className="bi bi-shield-check me-2"></i>
-                  Role: {isAdmin ? "Admin" : "Cashier"}
+              {t("role_label")}: {isAdmin ? t("role_admin") : t("role_cashier")}
                 </span>
               </li>
               {isAdmin && (
@@ -262,8 +413,17 @@ const Menubar = () => {
                       {t("nav_activity_promos")}
                     </Link>
                   </li>
+                  {storeSettings && !storeSettings.recoveryCodeConfigured && (
+                    <li>
+                      <Link className="dropdown-item small text-warning" to="/settings#store-recovery-section">
+                        <i className="bi bi-shield-exclamation me-2"></i>
+                        Set Store Recovery Code
+                      </Link>
+                    </li>
+                  )}
                 </>
               )}
+              <li><button type="button" className="dropdown-item small" onClick={() => setChangePasswordOpen(true)}><i className="bi bi-key me-2 text-info"></i>Change password</button></li>
               <li><hr className="dropdown-divider border-secondary" /></li>
               <li>
                 <button type="button" className="dropdown-item small text-danger" onClick={logout}>
@@ -276,6 +436,11 @@ const Menubar = () => {
         </ul>
       </div>
     </nav>
+    <ChangePasswordModal
+      open={changePasswordOpen}
+      onClose={() => setChangePasswordOpen(false)}
+    />
+    </>
   );
 };
 

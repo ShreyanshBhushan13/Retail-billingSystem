@@ -1,25 +1,164 @@
 .login-background {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding: clamp(10px, 2.2vh, 20px);
   display: flex;
   align-items: center;
   justify-content: center;
   background: linear-gradient(
-      rgba(255, 255, 255, 0.5),
-      rgba(255, 255, 255, 0.5)
+      rgba(15, 23, 42, 0.42),
+      rgba(15, 23, 42, 0.52)
     ),
     url("../../assets/login-bg.jpg");
   background-size: cover;
   background-position: center;
 }
 
-.login-background .card {
-  background-color: white;
+.login-background .auth-card {
+  position: relative;
+  background-color: #ffffff;
   width: 100%;
-  max-width: 480px;
-  border: none;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+  max-width: 420px;
+  max-height: calc(100dvh - 16px);
+  border: 1px solid rgba(15, 36, 71, 0.1);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
 }
 
-.login-background .card-body {
-  padding: 2em;
+.login-background .auth-card-accent {
+  height: 4px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, #0f2447 0%, #f97316 100%);
+}
+
+.login-background .auth-card-body {
+  padding: 1.2rem 1.65rem 1.35rem;
+  overflow-y: auto;
+}
+
+.login-background .auth-logo {
+  height: 54px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: inline-block;
+}
+
+.login-background .form-control {
+  border-radius: 9px;
+  border-color: #cbd5e1;
+  padding: 0.56rem 0.85rem;
+  font-size: 0.94rem;
+}
+
+.login-background .form-control:focus {
+  border-color: #f97316;
+  box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.18);
+}
+
+.login-background .auth-submit-btn {
+  background: linear-gradient(135deg, #0f2447 0%, #1e3a6d 100%);
+  border: none;
+  border-radius: 10px;
+  color: #ffffff;
+  font-weight: 600;
+  padding: 0.65rem 1rem;
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.login-background .auth-submit-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #163366 0%, #244785 100%);
+  box-shadow: 0 6px 18px rgba(15, 36, 71, 0.25);
+}
+
+.login-background .auth-link {
+  color: #ea580c;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-background .auth-link:hover {
+  color: #c2410c;
+  text-decoration: underline;
+}
+
+.signup-page {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding: clamp(8px, 1.8vh, 16px);
+}
+
+.signup-page .auth-card {
+  max-width: 440px;
+}
+
+.signup-page .auth-card-body {
+  padding: 1rem 1.5rem 1.1rem;
+}
+
+.signup-page .auth-logo {
+  height: 46px;
+}
+
+@media (max-width: 520px) {
+  .login-background {
+    padding: 10px;
+  }
+
+  .login-background .auth-card-body {
+    padding: 1rem 1.1rem 1.2rem;
+  }
+
+  .signup-page .auth-card-body {
+    padding: 0.8rem 1rem 0.9rem;
+  }
+}
+
+@media (max-height: 760px) {
+  .login-background {
+    padding: 8px 12px;
+  }
+
+  .login-background .auth-card-body {
+    padding: 0.75rem 1.35rem 0.9rem;
+  }
+
+  .login-background .auth-logo {
+    height: 40px;
+  }
+
+  .login-background .auth-card-body .mb-2 {
+    margin-bottom: 0.4rem !important;
+  }
+
+  .login-background .auth-card-body .mb-3 {
+    margin-bottom: 0.55rem !important;
+  }
+
+  .login-background .auth-card-body .form-control {
+    padding: 0.42rem 0.75rem;
+  }
+
+  .login-background .auth-card-body .auth-submit-btn {
+    padding: 0.5rem 1rem;
+  }
+
+  .signup-page .auth-card-body {
+    padding-top: 0.65rem;
+    padding-bottom: 0.7rem;
+  }
+
+  .signup-page .auth-logo {
+    height: 38px;
+  }
 }

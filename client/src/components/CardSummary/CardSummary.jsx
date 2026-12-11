@@ -1,15 +1,22 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { AppContext } from "../../context/AppContext";
-import "./cardSummary.css";
+import { isValidIndianMobile } from "../../util/indianPhone";
+import "./CardSummary.css";
 import ReceiptPopup from "../ReceiptPopup/ReceiptPopup";
 import toast from "react-hot-toast";
 import { createOrder, deleteOrder } from "../../service/OrderService";
 import { createRazorpayOrder, verifyPayment } from "../../service/PaymentService";
 import { validatePromoCode } from "../../service/PromoService";
 import { AppConstants } from "../../util/constants";
+import { getStoreLoyaltyPolicy, estimateEarnedLoyaltyPoints } from "../../util/loyaltyConfig";
 
 const UPI_APPS = ["GPay", "PhonePe", "Paytm", "BHIM"];
+const formatRupees = (amount) => new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+}).format(Number(amount) || 0);
 
 const CardSummary = ({
   customerName,
@@ -51,12 +58,18 @@ const CardSummary = ({
   }, 0);
 
   const promoDiscount = appliedPromo?.calculatedDiscount || 0;
-  const maxLoyalty = Math.max(0, Math.floor(subtotal - promoDiscount));
-  const loyaltyDiscount = Math.min(redeemPoints || 0, maxLoyalty);
+  const loyaltyPolicy = getStoreLoyaltyPolicy(storeSettings);
+  const { active: loyaltyEnabled, pointValue: loyaltyPointValue, minOrderAmount: loyaltyMinOrder } = loyaltyPolicy;
+  const maxRedeemablePoints = loyaltyEnabled
+    ? Math.max(0, Math.floor((subtotal - promoDiscount) / loyaltyPointValue))
+    : 0;
+  const redeemedPointsCount = Math.min(redeemPoints || 0, maxRedeemablePoints);
+  const loyaltyDiscount = Number((redeemedPointsCount * loyaltyPointValue).toFixed(2));
   const totalDiscount = Math.min(subtotal, promoDiscount + loyaltyDiscount);
   const netSubtotal = Math.max(0, subtotal - totalDiscount);
   const tax = subtotal > 0 ? rawTax * (netSubtotal / subtotal) : 0;
   const grandTotal = netSubtotal + tax;
+  const estimatedLoyaltyPoints = estimateEarnedLoyaltyPoints(loyaltyPolicy, grandTotal);
 
   const changeToReturn =
     cashTendered !== "" && Number(cashTendered) >= grandTotal
@@ -171,6 +184,10 @@ const CardSummary = ({
       toast.error("Please enter customer name and mobile");
       return false;
     }
+    if (!isValidIndianMobile(mobileNumber)) {
+      document.getElementById("mobileNumber")?.reportValidity();
+      return false;
+    }
     if (CardItems.length === 0) {
       toast.error("Cart is empty");
       return false;
@@ -213,7 +230,7 @@ const CardSummary = ({
       grandTotal,
       paymentMethod: paymentMode.toUpperCase(),
       promoCode: appliedPromo?.code || null,
-      loyaltyPointsToRedeem: loyaltyDiscount,
+      loyaltyPointsToRedeem: redeemedPointsCount,
       cashAmount: paymentMode === "split" ? splitCash : undefined,
       upiAmount: paymentMode === "split" ? splitUpi : undefined,
       cashTendered: cashTendered !== "" ? Number(cashTendered) : undefined,
@@ -420,10 +437,17 @@ const CardSummary = ({
           <span className="text-light">GST (Item-wise):</span>
           <span className="text-light">₹{tax.toFixed(2)}</span>
         </div>
-        <div className="d-flex justify-content-between mb-2 fw-bold fs-6">
+        <div className="d-flex justify-content-between mb-1 fw-bold fs-6">
           <span className="text-warning">Grand Total:</span>
           <span className="text-warning">₹{grandTotal.toFixed(2)}</span>
         </div>
+        {loyaltyEnabled && grandTotal > 0 && (
+          <div className="text-end text-info mb-2" style={{ fontSize: "0.72rem" }}>
+            {estimatedLoyaltyPoints > 0
+              ? `Earns +${estimatedLoyaltyPoints} loyalty pts (worth ₹${Math.round(estimatedLoyaltyPoints * loyaltyPointValue)})`
+              : `Loyalty starts at ₹${loyaltyMinOrder}+ bill`}
+          </div>
+        )}
       </div>
 
       {/* Cash tendered & change calculator */}
@@ -517,69 +541,69 @@ const CardSummary = ({
 
       {/* Cash Checkout Confirmation Modal */}
       {cashConfirmOpen && (
-        <div className="receipt-popup-overlay text-dark">
-          <div className="receipt-popup" style={{ maxWidth: "400px" }}>
-            <h5 className="mb-1">
-              <i className="bi bi-cash-coin text-success me-2"></i>
-              Confirm Cash Payment
-            </h5>
-            <p className="text-muted small mb-3">
-              Customer: <strong>{customerName}</strong> ({mobileNumber})
-            </p>
-            <div className="border rounded p-2 mb-3 bg-light small">
-              <div className="d-flex justify-content-between">
-                <span>Subtotal:</span>
-                <span>₹{subtotal.toFixed(2)}</span>
+        <div className="cash-confirm-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !isProcessing) setCashConfirmOpen(false);
+        }}>
+          <section className="cash-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="cash-confirm-title">
+            <header className="cash-confirm-header">
+              <span className="cash-confirm-icon"><i className="bi bi-cash-coin" aria-hidden="true" /></span>
+              <div className="cash-confirm-heading">
+                <p>CHECKOUT</p>
+                <h2 id="cash-confirm-title">Confirm cash payment</h2>
+                <span>Review the amount and enter cash received.</span>
               </div>
-              {totalDiscount > 0 && (
-                <div className="d-flex justify-content-between text-success">
-                  <span>Discount:</span>
-                  <span>-₹{totalDiscount.toFixed(2)}</span>
-                </div>
-              )}
-              <div className="d-flex justify-content-between">
-                <span>GST:</span>
-                <span>₹{tax.toFixed(2)}</span>
-              </div>
-              <div className="d-flex justify-content-between fw-bold fs-6 border-top mt-1 pt-1">
-                <span>Payable Total:</span>
-                <span>₹{grandTotal.toFixed(2)}</span>
-              </div>
-            </div>
-            <div className="mb-3">
-              <label className="form-label small fw-bold">Cash Tendered (₹)</label>
-              <input
-                type="number"
-                className="form-control form-control-sm"
-                placeholder={grandTotal.toFixed(2)}
-                value={cashTendered}
-                onChange={(e) => setCashTendered(e.target.value)}
-              />
-              {changeToReturn > 0 && (
-                <div className="text-success small fw-bold mt-1">
-                  Return Change: ₹{changeToReturn.toFixed(2)}
-                </div>
-              )}
-            </div>
-            <div className="d-flex gap-2">
-              <button
-                className="btn btn-success flex-grow-1"
-                onClick={() => executeOrderAndPayment("cash")}
-                disabled={isProcessing}
-              >
-                Confirm Cash & Print Receipt
+              <button type="button" className="cash-confirm-close" onClick={() => setCashConfirmOpen(false)} disabled={isProcessing} aria-label="Close payment confirmation">
+                <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
-              <button
-                className="btn btn-outline-secondary"
-                onClick={() => setCashConfirmOpen(false)}
-              >
-                Cancel
-              </button>
+            </header>
+
+            <div className="cash-confirm-customer">
+              <span className="cash-customer-avatar"><i className="bi bi-person" aria-hidden="true" /></span>
+              <span className="cash-customer-info"><small>Customer</small><strong>{customerName || "Walk-in customer"}</strong></span>
+              <span className="cash-customer-phone">{mobileNumber}</span>
             </div>
-          </div>
+
+            <div className="cash-confirm-summary">
+              <div><span>Subtotal</span><strong>{formatRupees(subtotal)}</strong></div>
+              {totalDiscount > 0 && <div className="cash-summary-discount"><span>Discount</span><strong>−{formatRupees(totalDiscount)}</strong></div>}
+              <div><span>GST</span><strong>{formatRupees(tax)}</strong></div>
+              <div className="cash-summary-total"><span>Amount due</span><strong>{formatRupees(grandTotal)}</strong></div>
+            </div>
+
+            <div className="cash-confirm-entry">
+              <div className="cash-entry-label-row">
+                <label htmlFor="cash-tendered-input">Cash received</label>
+                <button type="button" className="cash-exact-button" onClick={() => setCashTendered(grandTotal.toFixed(2))}>Exact amount</button>
+              </div>
+              <div className="cash-entry-control">
+                <span aria-hidden="true">₹</span>
+                <input
+                  id="cash-tendered-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder={grandTotal.toFixed(2)}
+                  value={cashTendered}
+                  onChange={(event) => setCashTendered(event.target.value)}
+                  aria-describedby="cash-change-message"
+                />
+              </div>
+              <div id="cash-change-message" className={`cash-change-message${cashTendered !== "" && Number(cashTendered) < grandTotal ? " cash-change-short" : ""}`} aria-live="polite">
+                {cashTendered === "" ? "Optional: enter the amount received to calculate change." : Number(cashTendered) < grandTotal ? `Short by ${formatRupees(grandTotal - Number(cashTendered))}` : `Change to return: ${formatRupees(changeToReturn)}`}
+              </div>
+            </div>
+
+            <footer className="cash-confirm-actions">
+              <button type="button" className="cash-cancel-button" onClick={() => setCashConfirmOpen(false)} disabled={isProcessing}>Cancel</button>
+              <button type="button" className="cash-submit-button" onClick={() => executeOrderAndPayment("cash")} disabled={isProcessing || (cashTendered !== "" && Number(cashTendered) < grandTotal)}>
+                {isProcessing ? <><span className="spinner-border spinner-border-sm" aria-hidden="true" /> Processing…</> : <><i className="bi bi-check2-circle" aria-hidden="true" /> Confirm payment</>}
+              </button>
+            </footer>
+            <p className="cash-confirm-secure"><i className="bi bi-printer" aria-hidden="true" /> Receipt will be ready to print after payment.</p>
+          </section>
         </div>
       )}
-
       {/* Proper Retail UPI & Razorpay Scanner Terminal Modal */}
       {upiTerminal && (
         <div className="receipt-popup-overlay text-dark">

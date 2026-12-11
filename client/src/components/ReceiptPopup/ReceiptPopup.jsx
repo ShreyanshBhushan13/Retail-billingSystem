@@ -1,5 +1,7 @@
 import { useContext } from "react";
 import { AppContext } from "../../context/AppContext";
+import { assets } from "../../assets/assets";
+import { formatInrExact } from "../../util/formatCurrency";
 import "./ReceiptPopup.css";
 import "./Print.css";
 
@@ -8,120 +10,255 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
   if (!orderDetails) return null;
 
   const payment = orderDetails.paymentDetails || {};
-  const rzpOrderId = orderDetails.razorpayOrderId || payment.razorpayOrderId;
-  const rzpPaymentId = orderDetails.razorpayPaymentId || payment.razorpayPaymentId;
+  const paymentMethod = orderDetails.paymentMethod || "Paid";
+  const razorpayOrderId = orderDetails.razorpayOrderId || payment.razorpayOrderId;
+  const razorpayPaymentId = orderDetails.razorpayPaymentId || payment.razorpayPaymentId;
+  const customerPhone = orderDetails.phoneNumber || orderDetails.mobileNumber;
+  const dateValue = orderDetails.createdAt || orderDetails.orderDate || orderDetails.date;
+  const receiptDate = dateValue ? new Date(dateValue) : null;
+  const validReceiptDate = receiptDate && !Number.isNaN(receiptDate.getTime());
+  const isRefunded = payment.status === "REFUNDED";
+  const refundedDate = payment.refundedAt ? new Date(payment.refundedAt) : null;
+  const validRefundedDate = refundedDate && !Number.isNaN(refundedDate.getTime());
+
+  const storeAddress = (storeSettings?.address || "").trim();
+  const storePhone = (storeSettings?.phone || "").trim();
+  const storeEmail = (storeSettings?.email || "").trim();
 
   return (
-    <div className="receipt-popup-overlay text-dark">
-      <div className="receipt-popup">
-        <div className="text-center mb-2">
-          {storeSettings?.logoUrl ? (
-            <img src={storeSettings.logoUrl} alt={storeSettings.shopName} height={46} className="rounded mb-1" />
-          ) : (
-            <i className="bi bi-check-circle-fill text-success fs-1"></i>
-          )}
-        </div>
-        <h4 className="text-center mb-0">{storeSettings?.shopName || "Retail POS Store"}</h4>
-        <p className="text-center text-muted small mb-1">
-          {storeSettings?.address || "Tax Invoice / Retail Receipt"}
-        </p>
-        {(storeSettings?.gstin || storeSettings?.phone) && (
-          <p className="text-center text-muted small mb-2">
-            {storeSettings?.gstin ? `GSTIN: ${storeSettings.gstin}` : ""}
-            {storeSettings?.gstin && storeSettings?.phone ? " • " : ""}
-            {storeSettings?.phone ? `Ph: ${storeSettings.phone}` : ""}
-          </p>
-        )}
-
-        <p className="mb-1"><strong>Order ID:</strong> {orderDetails.orderId}</p>
-        <p className="mb-1"><strong>Customer:</strong> {orderDetails.customerName}</p>
-        <p className="mb-1"><strong>Phone:</strong> {orderDetails.phoneNumber}</p>
-        {orderDetails.cashierEmail && (
-          <p className="mb-1 small text-muted"><strong>Cashier:</strong> {orderDetails.cashierEmail}</p>
-        )}
-        <hr className="my-2" />
-
-        <h6 className="mb-2">Items Ordered</h6>
-        <div className="cart-items-scrollable">
-          {(orderDetails.items || []).map((item, index) => (
-            <div key={index} className="d-flex justify-content-between mb-1 small">
-              <span>
-                {item.name} ×{item.quantity}
-                {item.gstRate ? ` (${item.gstRate}% GST)` : ""}
-              </span>
-              <span>₹{(item.price * item.quantity).toFixed(2)}</span>
+    <div
+      className="receipt-popup-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
+    >
+      <section className="receipt-popup" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+        <article className="receipt-paper">
+          <header className="receipt-store-header">
+            <div className="receipt-brand-row">
+              <div className="receipt-brand-left">
+                <img
+                  src={storeSettings?.logoUrl || assets.logo}
+                  alt={`${storeSettings?.shopName || "Store"} logo`}
+                  className="receipt-logo"
+                  onError={(e) => {
+                    e.currentTarget.src = assets.logo;
+                  }}
+                />
+                <div className="receipt-brand-copy">
+                  <h2 id="receipt-title">{storeSettings?.shopName || "HisabKitab Store"}</h2>
+                  {(storeSettings?.tagline || storeSettings?.gstin) && (
+                    <p className="receipt-tagline">
+                      {[storeSettings?.tagline, storeSettings?.gstin ? `GSTIN: ${storeSettings.gstin}` : ""]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="receipt-top-right">
+                <span className={`receipt-type-pill ${isRefunded ? "is-refunded" : ""}`}>
+                  {isRefunded ? "REFUND RECEIPT" : "TAX INVOICE"}
+                </span>
+                <button
+                  type="button"
+                  className="receipt-icon-button"
+                  onClick={onClose}
+                  aria-label="Close receipt"
+                >
+                  <i className="bi bi-x-lg" aria-hidden="true" />
+                </button>
+              </div>
             </div>
-          ))}
-        </div>
-        <hr className="my-2" />
 
-        <div className="d-flex justify-content-between mb-1">
-          <span><strong>Subtotal:</strong></span>
-          <span>₹{Number(orderDetails.subtotal || 0).toFixed(2)}</span>
-        </div>
+            <div className="receipt-store-contact" aria-label="Store contact details">
+              <div className="receipt-contact-line">
+                <i className="bi bi-geo-alt-fill" aria-hidden="true" />
+                <span className={storeAddress ? "" : "receipt-missing-field"}>
+                  {storeAddress || "Add store address in Settings"}
+                </span>
+              </div>
+              <div className="receipt-contact-pair">
+                <span>
+                  <i className="bi bi-telephone-fill" aria-hidden="true" />
+                  <span className={storePhone ? "" : "receipt-missing-field"}>
+                    {storePhone || "Add phone in Settings"}
+                  </span>
+                </span>
+                <span>
+                  <i className="bi bi-envelope-fill" aria-hidden="true" />
+                  <span className={storeEmail ? "" : "receipt-missing-field"}>
+                    {storeEmail || "Add email in Settings"}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </header>
 
-        {Number(orderDetails.discountAmount || 0) > 0 && (
-          <div className="d-flex justify-content-between mb-1 text-success">
-            <span>
-              <strong>Discount{orderDetails.promoCode ? ` (${orderDetails.promoCode})` : ""}:</strong>
-            </span>
-            <span>-₹{Number(orderDetails.discountAmount).toFixed(2)}</span>
-          </div>
-        )}
+          <section className="receipt-details" aria-label="Order details">
+            <div>
+              <span>Receipt #</span>
+              <strong>{orderDetails.orderId || "—"}</strong>
+            </div>
+            {validReceiptDate && (
+              <div>
+                <span>Date &amp; Time</span>
+                <strong>{receiptDate.toLocaleString()}</strong>
+              </div>
+            )}
+            <div>
+              <span>Customer</span>
+              <strong>
+                {orderDetails.customerName || "Walk-in customer"}
+                {customerPhone ? ` (${customerPhone})` : ""}
+              </strong>
+            </div>
+            {orderDetails.cashierName && (
+              <div>
+                <span>Served by</span>
+                <strong>{orderDetails.cashierName}</strong>
+              </div>
+            )}
+          </section>
 
-        <div className="d-flex justify-content-between mb-1">
-          <span><strong>Total GST:</strong></span>
-          <span>₹{Number(orderDetails.tax || 0).toFixed(2)}</span>
-        </div>
+          <div className="receipt-rule receipt-rule-dashed" />
 
-        <div className="d-flex justify-content-between mb-3 fs-5">
-          <span><strong>Grand Total:</strong></span>
-          <span><strong>₹{Number(orderDetails.grandTotal || 0).toFixed(2)}</strong></span>
-        </div>
+          <section aria-label="Purchased items">
+            <div className="receipt-items-head">
+              <span>Item</span>
+              <span>Qty</span>
+              <span>Amount</span>
+            </div>
+            <div className="receipt-items">
+              {(orderDetails.items || []).map((item, index) => {
+                const quantity = Number(item.quantity) || 0;
+                const unitPrice = Number(item.price) || 0;
+                return (
+                  <div className="receipt-item" key={item.id || item.itemId || `${item.name}-${index}`}>
+                    <div className="receipt-item-name">
+                      <strong>{item.name || item.itemName || "Item"}</strong>
+                      <small>
+                        {formatInrExact(unitPrice)} each
+                        {Number(item.gstRate) > 0 ? ` • ${item.gstRate}% GST` : ""}
+                      </small>
+                    </div>
+                    <span className="receipt-item-qty">×{quantity}</span>
+                    <span className="receipt-item-total">{formatInrExact(unitPrice * quantity)}</span>
+                  </div>
+                );
+              })}
+              {!(orderDetails.items || []).length && (
+                <p className="receipt-empty">No item details available.</p>
+              )}
+            </div>
+          </section>
 
-        <p className="mb-1">
-          <strong>Payment Method:</strong> {orderDetails.paymentMethod}
-        </p>
+          <div className="receipt-rule receipt-rule-dashed" />
 
-        {orderDetails.paymentMethod === "SPLIT" && (
-          <p className="mb-1 small">
-            Cash: ₹{Number(payment.cashAmount || 0).toFixed(2)} • UPI: ₹{Number(payment.upiAmount || 0).toFixed(2)}
-          </p>
-        )}
+          <section className="receipt-totals" aria-label="Payment totals">
+            <div>
+              <span>Subtotal</span>
+              <span>{formatInrExact(orderDetails.subtotal)}</span>
+            </div>
+            {Number(orderDetails.discountAmount) > 0 && (
+              <div className="receipt-discount">
+                <span>Discount{orderDetails.promoCode ? ` (${orderDetails.promoCode})` : ""}</span>
+                <span>−{formatInrExact(orderDetails.discountAmount)}</span>
+              </div>
+            )}
+            <div>
+              <span>GST</span>
+              <span>{formatInrExact(orderDetails.tax)}</span>
+            </div>
+            <div className="receipt-grand-total">
+              <strong>{isRefunded ? "Refunded Total" : "Total Paid"}</strong>
+              <strong>{formatInrExact(orderDetails.grandTotal)}</strong>
+            </div>
+          </section>
 
-        {Number(payment.cashTendered || 0) > 0 && (
-          <p className="mb-1 small">
-            Cash Tendered: ₹{Number(payment.cashTendered).toFixed(2)} • Change: ₹{Number(payment.changeReturned || 0).toFixed(2)}
-          </p>
-        )}
+          <section className="receipt-payment">
+            <span>Payment Mode</span>
+            <strong>{paymentMethod.replaceAll("_", " ")}</strong>
+          </section>
 
-        {Number(orderDetails.loyaltyPointsEarned || 0) > 0 && (
-          <p className="mb-1 small text-success">
-            <i className="bi bi-award me-1"></i>
-            Earned {orderDetails.loyaltyPointsEarned} loyalty point(s)
-          </p>
-        )}
+          {paymentMethod === "SPLIT" && (
+            <div className="receipt-payment-note">
+              <span>Cash {formatInrExact(payment.cashAmount)}</span>
+              <span>UPI {formatInrExact(payment.upiAmount)}</span>
+            </div>
+          )}
+          {Number(payment.cashTendered) > 0 && (
+            <div className="receipt-payment-note">
+              <span>Cash received {formatInrExact(payment.cashTendered)}</span>
+              {Number(payment.changeReturned) > 0 && (
+                <span>Change {formatInrExact(payment.changeReturned)}</span>
+              )}
+            </div>
+          )}
 
-        {(orderDetails.paymentMethod === "UPI" || orderDetails.paymentMethod === "SPLIT") && rzpPaymentId && (
-          <div className="small text-muted mt-2">
-            {rzpOrderId && <div><strong>UPI Ref:</strong> {rzpOrderId}</div>}
-            <div><strong>Transaction ID:</strong> {rzpPaymentId}</div>
-          </div>
-        )}
+          {isRefunded ? (
+            <div className="receipt-refund-banner" role="note">
+              <div className="receipt-refund-header">
+                <strong>REFUNDED</strong>
+                {validRefundedDate && <span>{refundedDate.toLocaleString()}</span>}
+              </div>
+              <div>{payment.refundReason || "Customer return"}</div>
+              {Number(orderDetails.loyaltyPointsEarned) > 0 && (
+                <div className="receipt-refund-sub">
+                  {orderDetails.loyaltyPointsEarned} loyalty points reverted on refund
+                </div>
+              )}
+            </div>
+          ) : (
+            Number(orderDetails.loyaltyPointsEarned) > 0 && (
+              <p className="receipt-loyalty">
+                <i className="bi bi-award" aria-hidden="true" /> You earned{" "}
+                {orderDetails.loyaltyPointsEarned} loyalty points
+              </p>
+            )
+          )}
 
-        <p className="text-center text-muted small mt-3 mb-0">
-          {storeSettings?.receiptFooter || "Thank you for shopping with us!"}
-        </p>
+          {(razorpayOrderId || razorpayPaymentId) && (
+            <div className="receipt-reference">
+              {razorpayOrderId && (
+                <div>
+                  <span>Payment ref</span>
+                  <span>{razorpayOrderId}</span>
+                </div>
+              )}
+              {razorpayPaymentId && (
+                <div>
+                  <span>Transaction ID</span>
+                  <span>{razorpayPaymentId}</span>
+                </div>
+              )}
+            </div>
+          )}
 
-        <div className="d-flex justify-content-end gap-2 mt-3">
-          <button className="btn btn-warning btn-sm" onClick={onPrint}>
-            <i className="bi bi-printer me-1"></i>Print Receipt
-          </button>
-          <button className="btn btn-danger btn-sm" onClick={onClose}>
+          <footer className="receipt-footer">
+            <strong>{storeSettings?.receiptFooter || "Thank you for shopping with us!"}</strong>
+            <div className="receipt-powered-line">
+              <span>Please visit again</span>
+              <span>•</span>
+              <span className="receipt-powered-brand">
+                Powered by
+                <img src="/favicon.svg" alt="" className="receipt-powered-logo" />
+                <strong>HisabKitab</strong>
+              </span>
+            </div>
+          </footer>
+        </article>
+
+        <div className="receipt-modal-actions">
+          <button type="button" className="receipt-close-button" onClick={onClose}>
             Close
           </button>
+          <button type="button" className="receipt-print-button" onClick={onPrint}>
+            <i className="bi bi-printer" aria-hidden="true" /> Print receipt
+          </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

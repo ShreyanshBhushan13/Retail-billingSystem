@@ -1,7 +1,8 @@
 import "./Category.css";
-import { assets } from "../../assets/assets";
+import { resolveCatalogImageSrc } from "../../util/catalogVisual";
 
 const Category = ({ categoryName, imgUrl, numberOfItems, bgColor, isSelected, onClick }) => {
+  const fallbackSrc = resolveCatalogImageSrc("", categoryName);
   return (
     <div
       className={`d-flex align-items-center p-2 px-3 rounded-3 gap-2 position-relative category-hover ${
@@ -11,11 +12,11 @@ const Category = ({ categoryName, imgUrl, numberOfItems, bgColor, isSelected, on
       onClick={onClick}
     >
       <img
-        src={imgUrl || assets.device}
+        src={resolveCatalogImageSrc(imgUrl, categoryName)}
         alt={categoryName}
         className="category-image"
         onError={(e) => {
-          e.currentTarget.src = assets.device;
+          e.currentTarget.src = fallbackSrc;
         }}
       />
       <div className="overflow-hidden pe-3">

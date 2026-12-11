@@ -1,19 +1,30 @@
 import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
-import { deleteItem, updateItem, updateItemStock } from "../../service/ItemService";
+import { aiAutofillItem, deleteItem, fetchArchivedItems, permanentlyDeleteItem, restoreItem, updateItem, updateItemStock } from "../../service/ItemService";
 import { assets } from "../../assets/assets";
 import { QRCodeSVG } from "qrcode.react";
 import "./ItemList.css";
 import toast from "react-hot-toast";
+import ConfirmDialog from "../ConfirmDialog/ConfirmDialog";
+import { base64ToFile } from "../../util/base64ToFile";
+import { resolveCatalogImageSrc } from "../../util/catalogVisual";
 
 const ItemList = () => {
-  const { itemsData, setItemsData, categories, setCategories } = useContext(AppContext);
+  const { itemsData, setItemsData, categories, setCategories, refreshCatalog, languageMeta } = useContext(AppContext);
   const [searchTerm, setSearchTerm] = useState("");
   const [editingItem, setEditingItem] = useState(null);
+  const [viewingItem, setViewingItem] = useState(null);
   const [editPhoto, setEditPhoto] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [aiFillingEdit, setAiFillingEdit] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState(null);
+  const [pendingPermanentDelete, setPendingPermanentDelete] = useState(null);
+  const [removing, setRemoving] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivedItems, setArchivedItems] = useState([]);
+  const [restoring, setRestoring] = useState(false);
 
-  const filteredItems = itemsData.filter((item) => {
+  const filteredItems = (showArchived ? archivedItems : itemsData).filter((item) => {
     const q = searchTerm.toLowerCase();
     return (
       item.name.toLowerCase().includes(q) ||
@@ -22,28 +33,79 @@ const ItemList = () => {
     );
   });
 
-  const removeItem = async (itemId) => {
-    const targetItem = itemsData.find((item) => item.itemId === itemId);
+  const toggleArchiveView = async () => {
+    const next = !showArchived;
+    setShowArchived(next);
+    setSearchTerm("");
+    if (next) {
+      try {
+        const response = await fetchArchivedItems();
+        setArchivedItems(response.data || []);
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Could not load archived products");
+      }
+    }
+  };
+
+  const handleRestoreItem = async (item) => {
+    setRestoring(true);
     try {
-      const response = await deleteItem(itemId);
+      await restoreItem(item.itemId);
+      await refreshCatalog();
+      setArchivedItems((current) => current.filter((row) => row.itemId !== item.itemId));
+      toast.success(`${item.name} restored`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not restore product");
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const removeItem = async () => {
+    const targetItem = pendingRemoval;
+    if (!targetItem) return;
+    setRemoving(true);
+    try {
+      const response = await deleteItem(targetItem.itemId);
       if (response.status === 204) {
-        setItemsData(itemsData.filter((item) => item.itemId !== itemId));
-        if (targetItem?.categoryId) {
-          setCategories((prev) =>
-            prev.map((cat) =>
-              cat.categoryId === targetItem.categoryId
-                ? { ...cat, items: Math.max(0, (cat.items || 1) - 1) }
-                : cat
-            )
-          );
+        setItemsData((current) => current.filter((item) => item.itemId !== targetItem.itemId));
+        if (targetItem.categoryId) {
+          setCategories((current) => current.map((category) => (
+            category.categoryId === targetItem.categoryId
+              ? { ...category, items: Math.max(0, (category.items || 1) - 1) }
+              : category
+          )));
         }
-        toast.success("Item deleted");
+        await refreshCatalog();
+        toast.success("Product archived. You can restore it later.");
+        const archivedResponse = await fetchArchivedItems();
+        setArchivedItems(archivedResponse.data || []);
+        setPendingRemoval(null);
       } else {
         toast.error("Unable to delete item");
       }
     } catch (error) {
       console.error(error);
       toast.error(error.response?.data?.message || "Unable to delete item");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const deleteArchivedItemForever = async () => {
+    if (!pendingPermanentDelete) return;
+    setRemoving(true);
+    try {
+      await permanentlyDeleteItem(pendingPermanentDelete.itemId);
+      setArchivedItems((current) =>
+        current.filter((row) => row.itemId !== pendingPermanentDelete.itemId)
+      );
+      toast.success(`${pendingPermanentDelete.name} permanently deleted`);
+      setPendingPermanentDelete(null);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to permanently delete product");
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -107,8 +169,52 @@ const ItemList = () => {
     }
   };
 
+  const handleAiFillEdit = async () => {
+    if (!editingItem?.name?.trim() && !editPhoto) {
+      toast.error("Enter an item name or choose a picture first");
+      return;
+    }
+    setAiFillingEdit(true);
+    try {
+      const selectedCategory = categories.find((c) => c.categoryId === editingItem.categoryId);
+      const res = await aiAutofillItem(
+        editPhoto,
+        editingItem.name || "",
+        selectedCategory?.name || "",
+        languageMeta?.aiName || "English"
+      );
+      const ai = res.data || {};
+      const parsedGst =
+        ai.suggestedGstRate !== undefined && ai.suggestedGstRate !== null
+          ? parseInt(String(ai.suggestedGstRate).replace(/[^0-9]/g, ""), 10)
+          : NaN;
+      const validGstRate = [0, 5, 12, 18, 28].includes(parsedGst);
+      const suggestedDescription = String(ai.suggestedDescription || "").trim();
+      if (ai.generatedImageBase64 && ai.generatedImageMimeType) {
+        setEditPhoto(base64ToFile(ai.generatedImageBase64, ai.generatedImageMimeType, "product-image"));
+      }
+      setEditingItem((prev) => ({
+        ...prev,
+        gstRate: validGstRate ? parsedGst : prev.gstRate,
+        description: suggestedDescription || prev.description,
+      }));
+      toast.success("AI description & photo ready — click Save Changes");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "AI suggestions are unavailable right now");
+    } finally {
+      setAiFillingEdit(false);
+    }
+  };
+
   return (
     <div className="category-list-container" style={{ height: "100%", overflowY: "auto", overflowX: "hidden" }}>
+      <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
+        <div className="btn-group btn-group-sm" role="group" aria-label="Product archive filter">
+          <button type="button" className={`btn ${!showArchived ? "btn-warning" : "btn-outline-warning"}`} onClick={() => setShowArchived(false)}>Active</button>
+          <button type="button" className={`btn ${showArchived ? "btn-warning" : "btn-outline-warning"}`} onClick={toggleArchiveView}>Archive</button>
+        </div>
+        {showArchived && <span className="small text-light text-opacity-75">Archived products</span>}
+      </div>
       <div className="row pe-2">
         <div className="input-group mb-3">
           <input
@@ -129,19 +235,23 @@ const ItemList = () => {
       <div className="row g-3 pe-2">
         {filteredItems.map((item) => (
           <div key={item.itemId} className="col-12">
-            <div className="card p-3 bg-dark">
+            <div
+              className="card p-3 bg-dark"
+              style={{ cursor: "pointer" }}
+              onClick={() => setViewingItem(item)}
+            >
               <div className="d-flex align-items-center flex-wrap gap-2">
                 <div style={{ marginRight: "10px" }}>
                   <img
-                    src={item.imgUrl || assets.device}
+                    src={resolveCatalogImageSrc(item.imgUrl, item.name)}
                     alt={item.name}
                     className="item-image"
                     onError={(e) => {
-                      e.currentTarget.src = assets.device;
+                      e.currentTarget.src = resolveCatalogImageSrc("", item.name);
                     }}
                   />
                 </div>
-                <div className="flex-grow-1">
+                <div className="flex-grow-1 min-w-0">
                   <h6 className="mb-1 text-white">
                     {item.name}{" "}
                     {item.sku && <small className="text-info ms-1">({item.sku})</small>}
@@ -175,7 +285,22 @@ const ItemList = () => {
                   </div>
                 )}
 
-                <div className="d-flex align-items-center gap-1">
+                <div className="d-flex align-items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                  {showArchived ? (
+                    <>
+                      <button className="btn btn-outline-light btn-sm" onClick={() => handleRestoreItem(item)} disabled={restoring}>
+                        <i className="bi bi-arrow-counterclockwise me-1"></i>Restore
+                      </button>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => setPendingPermanentDelete(item)}
+                        disabled={removing}
+                        title={`Permanently delete ${item.name}`}
+                      >
+                        <i className="bi bi-trash me-1"></i>Delete
+                      </button>
+                    </>
+                  ) : <>
                   <button
                     className="btn btn-outline-info btn-sm"
                     onClick={() => handleQuickRestock(item.itemId, (item.stockQuantity ?? 0) + 10)}
@@ -192,11 +317,14 @@ const ItemList = () => {
                   </button>
                   <button
                     className="btn btn-danger btn-sm"
-                    onClick={() => removeItem(item.itemId)}
-                    title="Delete item"
+                    onClick={() => setPendingRemoval(item)}
+                    title={`Remove ${item.name}`}
+                    aria-label={`Remove ${item.name}`}
                   >
-                    <i className="bi bi-trash"></i>
+                    <i className="bi bi-archive"></i>
+                    <span className="ms-1">Archive</span>
                   </button>
+                  </>}
                 </div>
               </div>
             </div>
@@ -205,12 +333,113 @@ const ItemList = () => {
       </div>
 
       {/* Edit Item Name / Price / Photo / Stock Modal */}
+      {pendingRemoval && (
+        <ConfirmDialog
+          title="Archive this product?"
+          confirmLabel="Archive product"
+          message={`${pendingRemoval.name} will be hidden from POS and active inventory. Its stock and bill history are preserved, and it can be restored later.`}
+          busy={removing}
+          onCancel={() => setPendingRemoval(null)}
+          onConfirm={removeItem}
+        />
+      )}
+      {pendingPermanentDelete && (
+        <ConfirmDialog
+          title="Permanently delete this product?"
+          confirmLabel="Delete forever"
+          message={`This permanently removes ${pendingPermanentDelete.name} from the catalog. Past bill receipts remain unchanged.`}
+          busy={removing}
+          onCancel={() => setPendingPermanentDelete(null)}
+          onConfirm={deleteArchivedItemForever}
+        />
+      )}
+      {viewingItem && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.72)", zIndex: 1060 }}
+          onClick={() => setViewingItem(null)}
+        >
+          <section
+            className="card bg-dark text-light border border-secondary rounded-4 shadow-lg w-100"
+            style={{ maxWidth: "430px" }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-body p-4">
+              <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
+                <div className="d-flex align-items-center gap-3 min-w-0">
+                  <img
+                    src={viewingItem.imgUrl || assets.device}
+                    alt={viewingItem.name}
+                    width={64}
+                    height={64}
+                    className="rounded-3 border border-secondary object-fit-cover flex-shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.src = assets.device;
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <h5 className="mb-1 fw-bold text-white text-truncate">{viewingItem.name}</h5>
+                    {viewingItem.sku && <div className="small text-info">SKU: {viewingItem.sku}</div>}
+                    <div className="text-warning fw-bold fs-5">₹{Number(viewingItem.price).toFixed(2)}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-close btn-close-white flex-shrink-0"
+                  aria-label="Close"
+                  onClick={() => setViewingItem(null)}
+                />
+              </div>
+
+              <div className="d-flex flex-wrap gap-2 mb-3">
+                <span className="badge bg-secondary">{viewingItem.categoryName}</span>
+                <span className={`badge ${(viewingItem.stockQuantity ?? 0) <= 0 ? "bg-danger" : viewingItem.lowStock ? "bg-warning text-dark" : "bg-success"}`}>
+                  Stock: {viewingItem.stockQuantity ?? 0}
+                </span>
+                <span className="badge bg-info text-dark">GST {viewingItem.gstRate ?? 5}%</span>
+              </div>
+
+              <div className="bg-secondary bg-opacity-10 border border-secondary rounded-3 p-3 mb-4">
+                <div className="small fw-semibold text-warning mb-1">Description</div>
+                <p className="mb-0 small text-light text-opacity-90" style={{ lineHeight: 1.5 }}>
+                  {viewingItem.description || "No description added for this product yet."}
+                </p>
+              </div>
+
+              <div className="d-flex gap-2">
+                {!showArchived && (
+                  <button
+                    type="button"
+                    className="btn btn-warning flex-grow-1 fw-semibold"
+                    onClick={() => {
+                      const target = viewingItem;
+                      setViewingItem(null);
+                      openEditModal(target);
+                    }}
+                  >
+                    <i className="bi bi-pencil me-2"></i>Edit Item
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline-light"
+                  onClick={() => setViewingItem(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       {editingItem && (
         <div className="receipt-popup-overlay text-dark">
           <div className="receipt-popup" style={{ maxWidth: "460px" }}>
             <h5 className="mb-3">Edit Item & Picture</h5>
             <form onSubmit={handleSaveEdit}>
-              <div className="d-flex align-items-center gap-3 mb-3">
+              <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <img
                   src={
                     editPhoto
@@ -220,7 +449,7 @@ const ItemList = () => {
                   alt={editingItem.name}
                   width={56}
                   height={56}
-                  className="rounded border"
+                  className="rounded border object-fit-cover"
                 />
                 <label className="btn btn-outline-primary btn-sm mb-0">
                   <i className="bi bi-camera me-1"></i>Change Picture
@@ -231,6 +460,15 @@ const ItemList = () => {
                     onChange={(e) => setEditPhoto(e.target.files?.[0] || null)}
                   />
                 </label>
+                <button
+                  type="button"
+                  className="btn btn-outline-info btn-sm"
+                  onClick={handleAiFillEdit}
+                  disabled={aiFillingEdit || savingEdit}
+                >
+                  <i className="bi bi-stars me-1"></i>
+                  {aiFillingEdit ? "AI Filling..." : "AI Photo & Desc"}
+                </button>
               </div>
 
               <div className="mb-2">

@@ -14,11 +14,13 @@ const DICT = {
     nav_dashboard: "Dashboard",
     nav_pos: "POS Billing",
     nav_items: "Items",
+    nav_ai_inventory: "AI Inventory",
     nav_categories: "Categories",
     nav_promos: "Promos & Audit",
     nav_users: "Users",
     nav_settings: "Settings",
     nav_orders: "Orders",
+    nav_forecast: "Forecast",
     nav_shop_settings: "Shop Settings",
     nav_activity_promos: "Activity Log & Promos",
     nav_logout: "Logout",
@@ -45,13 +47,12 @@ const DICT = {
     dash_low_stock_title: "Low Stock & Restock Advisor",
     dash_ai_restock: "AI Restock Plan",
     dash_recent_orders: "Recent Orders",
-    chat_title: "AI Multilingual Assistant (Text • Voice • Image • Camera)",
-    chat_placeholder: "Ask anything (store, GST, generic, or photo) in your language...",
+    chat_title: "Store AI Assistant",
+    chat_placeholder: "Ask anything about sales, GST, or items...",
     chat_send: "Send",
     chat_welcome:
-      "Hi! Ask me anything about your store sales/stock OR any general retail, GST, or product question — by text, voice, photo upload, or live camera.",
-    pos_search_placeholder: "Search All Items by name, SKU, or category...",
-    pos_scan_placeholder: "Scan Barcode / SKU (F2)",
+      "Hi! Ask me about your store sales, stock, GST rates, or attach a product photo.",
+    pos_search_placeholder: "Search by name, category, SKU, or scan barcode...",
     pos_all_items: "All Items",
     settings_title: "Shop Profile, Logo & Invoice Settings",
     settings_subtitle:
@@ -66,6 +67,7 @@ const DICT = {
     nav_dashboard: "डैशबोर्ड",
     nav_pos: "POS बिलिंग",
     nav_items: "आइटम",
+    nav_ai_inventory: "AI इन्वेंटरी",
     nav_categories: "श्रेणियाँ",
     nav_promos: "प्रोमो व ऑडिट",
     nav_users: "यूज़र्स",
@@ -97,13 +99,12 @@ const DICT = {
     dash_low_stock_title: "कम स्टॉक व रीस्टॉक सलाहकार",
     dash_ai_restock: "AI रीस्टॉक प्लान",
     dash_recent_orders: "हाल के ऑर्डर",
-    chat_title: "AI बहुभाषी चैटबॉट (टेक्स्ट • आवाज़ • इमेज • कैमरा)",
-    chat_placeholder: "अपनी भाषा में कुछ भी पूछें (दुकान, GST, या फोटो)...",
+    chat_title: "दुकान AI सहायक",
+    chat_placeholder: "बिक्री, GST या किसी भी उत्पाद के बारे में पूछें...",
     chat_send: "भेजें",
     chat_welcome:
-      "नमस्ते! आप मुझसे दुकान की बिक्री/स्टॉक या कोई भी सामान्य, GST, या उत्पाद संबंधी प्रश्न टेक्स्ट, आवाज़, इमेज या कैमरे से पूछ सकते हैं।",
-    pos_search_placeholder: "नाम, SKU या श्रेणी से सभी आइटम खोजें...",
-    pos_scan_placeholder: "बारकोड / SKU स्कैन (F2)",
+      "नमस्ते! आप दुकान की बिक्री, स्टॉक, GST दर या किसी उत्पाद की फोटो के बारे में पूछ सकते हैं।",
+    pos_search_placeholder: "नाम, श्रेणी या SKU खोजें / बारकोड स्कैन करें...",
     pos_all_items: "सभी आइटम",
     settings_title: "दुकान प्रोफ़ाइल, लोगो और इनवॉइस सेटिंग्स",
     settings_subtitle:
@@ -118,6 +119,7 @@ const DICT = {
     nav_dashboard: "डॅशबोर्ड",
     nav_pos: "POS बिलिंग",
     nav_items: "वस्तू",
+    nav_ai_inventory: "AI इन्व्हेंटरी",
     nav_categories: "श्रेण्या",
     nav_promos: "प्रोमो व ऑडिट",
     nav_users: "वापरकर्ते",
@@ -147,13 +149,12 @@ const DICT = {
     dash_low_stock_title: "कमी स्टॉक सल्लागार",
     dash_ai_restock: "AI रीस्टॉक योजना",
     dash_recent_orders: "अलीकडील ऑर्डर्स",
-    chat_title: "AI बहुभाषिक चॅटबॉट (मजकूर • आवाज • फोटो • कॅमेरा)",
-    chat_placeholder: "तुमच्या भाषेत काहीही विचारा (दुकान, GST, फोटो)...",
+    chat_title: "दुकान AI सहाय्यक",
+    chat_placeholder: "विक्री, GST किंवा कोणत्याही वस्तूबद्दल विचारा...",
     chat_send: "पाठवा",
     chat_welcome:
-      "नमस्कार! दुकानाची विक्री/स्टॉक किंवा कोणताही सामान्य, GST किंवा उत्पादनाचा प्रश्न मजकूर, आवाज, फोटो किंवा कॅमेऱ्यातून विचारा.",
-    pos_search_placeholder: "नाव, SKU किंवा श्रेणीनुसार सर्व वस्तू शोधा...",
-    pos_scan_placeholder: "बारकोड / SKU स्कॅन (F2)",
+      "नमस्कार! दुकानाची विक्री, स्टॉक, GST दर किंवा वस्तूच्या फोटोबद्दल काहीही विचारा.",
+    pos_search_placeholder: "नाव, श्रेणी किंवा SKU शोधा / बारकोड स्कॅन करा...",
     pos_all_items: "सर्व वस्तू",
     settings_title: "दुकान प्रोफाइल, लोगो आणि बिल सेटिंग्ज",
     settings_subtitle: "दुकानाचे नाव, लोगो, GSTIN, पत्ता आणि UPI QR येथे बदला.",
@@ -167,6 +168,7 @@ const DICT = {
     nav_dashboard: "டாஷ்போர்டு",
     nav_pos: "POS பில்லிங்",
     nav_items: "பொருட்கள்",
+    nav_ai_inventory: "AI சரக்கு",
     nav_categories: "வகைகள்",
     nav_promos: "சலுகைகள்",
     nav_users: "பயனர்கள்",
@@ -183,7 +185,7 @@ const DICT = {
     dash_tab_years: "ஆண்டு",
     chat_title: "AI பன்மொழி உதவியாளர்",
     chat_send: "அனுப்பு",
-    pos_search_placeholder: "பொருட்கள், SKU அல்லது வகையை தேடுங்கள்...",
+    pos_search_placeholder: "பெயர், வகை, SKU தேடவும் அல்லது பார்கோடு ஸ்கேன் செய்யவும்...",
     pos_all_items: "அனைத்து பொருட்கள்",
     settings_title: "கடை சுயவிவரம் & லோகோ அமைப்புகள்",
     settings_save: "சேமிக்கவும்",
@@ -192,6 +194,7 @@ const DICT = {
     nav_dashboard: "డ్యాష్‌బోర్డ్",
     nav_pos: "POS బిల్లింగ్",
     nav_items: "వస్తువులు",
+    nav_ai_inventory: "AI ఇన్వెంటరీ",
     nav_categories: "వర్గాలు",
     nav_promos: "ఆఫర్లు",
     nav_users: "వినియోగదారులు",
@@ -208,7 +211,7 @@ const DICT = {
     dash_tab_years: "సంవత్సరాలు",
     chat_title: "AI బహుభాషా చాట్‌బాట్",
     chat_send: "పంపు",
-    pos_search_placeholder: "వస్తువులు లేదా SKU వెతకండి...",
+    pos_search_placeholder: "పేరు, వర్గం, SKUతో వెతకండి లేదా బార్‌కోడ్ స్కాన్ చేయండి...",
     pos_all_items: "అన్ని వస్తువులు",
     settings_title: "దుకాణం ప్రొఫైల్ & లోగో సెట్టింగ్స్",
     settings_save: "సేవ్ చేయండి",
@@ -217,6 +220,7 @@ const DICT = {
     nav_dashboard: "ড্যাশবোর্ড",
     nav_pos: "POS বিলিং",
     nav_items: "পণ্য",
+    nav_ai_inventory: "AI ইনভেন্টরি",
     nav_categories: "বিভাগ",
     nav_promos: "প্রোমো ও অডিট",
     nav_users: "ব্যবহারকারী",
@@ -233,7 +237,7 @@ const DICT = {
     dash_tab_years: "বার্ষিক",
     chat_title: "AI বহুভাষিক চ্যাটবট",
     chat_send: "পাঠান",
-    pos_search_placeholder: "নাম বা SKU দিয়ে সব পণ্য খুঁজুন...",
+    pos_search_placeholder: "নাম, বিভাগ বা SKU খুঁজুন / বারকোড স্ক্যান করুন...",
     pos_all_items: "সব পণ্য",
     settings_title: "দোকানের প্রোফাইল ও লোগো সেটিংস",
     settings_save: "সংরক্ষণ করুন",
@@ -242,6 +246,7 @@ const DICT = {
     nav_dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
     nav_pos: "POS ಬಿಲ್ಲಿಂಗ್",
     nav_items: "ವಸ್ತುಗಳು",
+    nav_ai_inventory: "AI ದಾಸ್ತಾನು",
     nav_categories: "ವರ್ಗಗಳು",
     nav_promos: "ಪ್ರೋಮೋಗಳು",
     nav_users: "ಬಳಕೆದಾರರು",
@@ -258,7 +263,7 @@ const DICT = {
     dash_tab_years: "ವಾರ್ಷಿಕ",
     chat_title: "AI ಬಹುಭಾಷಾ ಚಾಟ್‌ಬಾಟ್",
     chat_send: "ಕಳುಹಿಸಿ",
-    pos_search_placeholder: "ಹೆಸರು ಅಥವಾ SKU ಮೂಲಕ ಹುಡುಕಿ...",
+    pos_search_placeholder: "ಹೆಸರು, ವರ್ಗ, SKU ಹುಡುಕಿ ಅಥವಾ ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ...",
     pos_all_items: "ಎಲ್ಲಾ ವಸ್ತುಗಳು",
     settings_title: "ಅಂಗಡಿ ಪ್ರೊಫೈಲ್ ಮತ್ತು ಲೋಗೋ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
     settings_save: "ಉಳಿಸಿ",
@@ -267,6 +272,7 @@ const DICT = {
     nav_dashboard: "ડેશબોર્ડ",
     nav_pos: "POS બિલિંગ",
     nav_items: "વસ્તુઓ",
+    nav_ai_inventory: "AI ઇન્વેન્ટરી",
     nav_categories: "શ્રેણીઓ",
     nav_promos: "પ્રોમો અને ઓડિટ",
     nav_users: "વપરાશકર્તાઓ",
@@ -283,10 +289,189 @@ const DICT = {
     dash_tab_years: "વાર્ષિક",
     chat_title: "AI બહુભાષી ચેટબોટ",
     chat_send: "મોકલો",
-    pos_search_placeholder: "નામ અથવા SKU દ્વારા બધી વસ્તુઓ શોધો...",
+    pos_search_placeholder: "નામ, શ્રેણી, SKU શોધો અથવા બારકોડ સ્કેન કરો...",
     pos_all_items: "બધી વસ્તુઓ",
     settings_title: "દુકાન પ્રોફાઇલ અને લોગો સેટિંગ્સ",
     settings_save: "સેટિંગ્સ સાચવો",
+  },
+};
+
+const AUTH_AND_ROLES = {
+  en: {
+    auth_intro: "Sign in below to access your account", auth_email_or_id: "Email or User ID", auth_show_password: "Show password",
+    auth_new_here: "Opening a new store?", auth_create_account: "Register your shop", auth_signup_title: "Register Your Store", auth_name: "Name",
+    auth_email: "Email", auth_password_length: "Use 8 to 64 characters.", auth_signup: "Sign up", auth_already: "Already have an account?",
+    auth_signin: "Sign in", auth_login_success: "Login successful", auth_signup_admin: "Admin account created. You are signed in.",
+    auth_signup_waiting: "Signup complete. The admin must grant access before you can sign in.", auth_signup_error: "Could not create account", auth_login_error: "Email/User ID or password is incorrect",
+    role_title: "Team roles and access", role_help: "Admins manage users, products, promos, and settings. Cashiers handle checkout and orders. Grant access and choose a role below.",
+    role_search: "Search name, email, or user ID", role_admin: "Admin", role_cashier: "Cashier", role_allowed: "Access allowed",
+    role_waiting: "Access not granted", role_grant: "Grant access", role_revoke: "Revoke access", role_set_admin: "Set admin",
+    role_set_cashier: "Set cashier", role_remove: "Remove account", role_remove_title: "Remove team account?", role_remove_message: "Remove {email} from this store? They will lose access immediately.",
+    role_no_users: "No team accounts found.", role_load_error: "Unable to fetch users", role_delete_error: "Unable to remove this account",
+    role_deleted: "Team account removed", role_access_error: "Could not update access", role_role_error: "Could not update the role",
+    role_access_granted: "Access granted", role_access_revoked: "Access revoked", role_is_admin: "{name} is now Admin", role_is_cashier: "{name} is now Cashier",
+    common_loading: "Loading...", common_creating: "Creating account...", common_remove_busy: "Removing...", common_cancel: "Cancel",
+  },
+  hi: {
+    nav_dashboard: "डैशबोर्ड", nav_pos: "बिलिंग", nav_items: "वस्तुएँ", nav_ai_inventory: "AI इन्वेंटरी", nav_categories: "श्रेणियाँ", nav_promos: "ऑफ़र और गतिविधि", nav_users: "उपयोगकर्ता", nav_settings: "सेटिंग्स", nav_orders: "ऑर्डर", nav_forecast: "मांग का अनुमान", nav_shop_settings: "दुकान सेटिंग्स", nav_activity_promos: "गतिविधि लॉग और ऑफ़र", nav_logout: "लॉग आउट",
+    auth_intro: "अपने खाते में जाने के लिए साइन इन करें", auth_email_or_id: "ईमेल या यूज़र आईडी", auth_show_password: "पासवर्ड दिखाएँ", auth_new_here: "नए हैं?", auth_create_account: "खाता बनाएँ", auth_signup_title: "खाता बनाएँ", auth_name: "नाम", auth_email: "ईमेल", auth_password_length: "8 से 64 अक्षर रखें।", auth_signup: "साइन अप", auth_already: "पहले से खाता है?", auth_signin: "साइन इन", auth_login_success: "साइन इन सफल रहा", auth_signup_admin: "एडमिन खाता बन गया। आप साइन इन हैं।", auth_signup_waiting: "खाता बन गया। साइन इन से पहले एडमिन को पहुँच देनी होगी।", auth_signup_error: "खाता नहीं बन सका", auth_login_error: "ईमेल/यूज़र आईडी या पासवर्ड गलत है",
+    role_title: "टीम की भूमिका और पहुँच", role_help: "एडमिन उपयोगकर्ताओं, उत्पादों, ऑफ़र और सेटिंग्स को संभालते हैं। कैशियर बिलिंग और ऑर्डर संभालते हैं। नीचे पहुँच दें और भूमिका चुनें।", role_search: "नाम, ईमेल या यूज़र आईडी खोजें", role_admin: "एडमिन", role_cashier: "कैशियर", role_allowed: "पहुँच चालू", role_waiting: "पहुँच नहीं दी गई", role_grant: "पहुँच दें", role_revoke: "पहुँच हटाएँ", role_set_admin: "एडमिन बनाएँ", role_set_cashier: "कैशियर बनाएँ", role_remove: "खाता हटाएँ", role_remove_title: "टीम का खाता हटाएँ?", role_remove_message: "{email} को इस स्टोर से हटाएँ? उनकी पहुँच तुरंत बंद हो जाएगी।", role_no_users: "कोई टीम खाता नहीं मिला।", role_load_error: "उपयोगकर्ता लोड नहीं हो सके", role_delete_error: "खाता हटाया नहीं जा सका", role_deleted: "टीम खाता हटा दिया गया", role_access_error: "पहुँच अपडेट नहीं हो सकी", role_role_error: "भूमिका अपडेट नहीं हो सकी", role_access_granted: "पहुँच दे दी गई", role_access_revoked: "पहुँच हटा दी गई", role_is_admin: "{name} अब एडमिन हैं", role_is_cashier: "{name} अब कैशियर हैं", common_loading: "लोड हो रहा है...", common_creating: "खाता बन रहा है...", common_remove_busy: "हटाया जा रहा है...", common_cancel: "रद्द करें",
+  },
+  mr: {
+    nav_dashboard: "डॅशबोर्ड", nav_pos: "बिलिंग", nav_items: "वस्तू", nav_ai_inventory: "AI इन्व्हेंटरी", nav_categories: "श्रेणी", nav_promos: "ऑफर्स आणि नोंदी", nav_users: "वापरकर्ते", nav_settings: "सेटिंग्ज", nav_orders: "ऑर्डर्स", nav_forecast: "मागणीचा अंदाज", nav_shop_settings: "दुकान सेटिंग्ज", nav_activity_promos: "क्रियाकलाप नोंद आणि ऑफर्स", nav_logout: "लॉग आउट",
+    auth_intro: "तुमच्या खात्यात जाण्यासाठी साइन इन करा", auth_email_or_id: "ईमेल किंवा यूजर आयडी", auth_show_password: "पासवर्ड दाखवा", auth_new_here: "नवीन आहात?", auth_create_account: "खाते तयार करा", auth_signup_title: "खाते तयार करा", auth_name: "नाव", auth_email: "ईमेल", auth_password_length: "8 ते 64 अक्षरे वापरा.", auth_signup: "साइन अप", auth_already: "आधीच खाते आहे?", auth_signin: "साइन इन", auth_login_success: "साइन इन यशस्वी", auth_signup_admin: "अॅडमिन खाते तयार झाले. तुम्ही साइन इन आहात.", auth_signup_waiting: "खाते तयार झाले. साइन इन करण्यापूर्वी अॅडमिनने प्रवेश द्यावा.", auth_signup_error: "खाते तयार करता आले नाही", auth_login_error: "ईमेल/यूजर आयडी किंवा पासवर्ड चुकीचा आहे",
+    role_title: "टीम भूमिका आणि प्रवेश", role_help: "अॅडमिन वापरकर्ते, उत्पादने, ऑफर्स आणि सेटिंग्ज सांभाळतात. कॅशियर बिलिंग आणि ऑर्डर्स सांभाळतात. खाली प्रवेश द्या आणि भूमिका निवडा.", role_search: "नाव, ईमेल किंवा यूजर आयडी शोधा", role_admin: "अॅडमिन", role_cashier: "कॅशियर", role_allowed: "प्रवेश दिला आहे", role_waiting: "प्रवेश दिलेला नाही", role_grant: "प्रवेश द्या", role_revoke: "प्रवेश काढा", role_set_admin: "अॅडमिन करा", role_set_cashier: "कॅशियर करा", role_remove: "खाते काढा", role_remove_title: "टीम खाते काढायचे?", role_remove_message: "{email} ला या स्टोअरमधून काढायचे? त्यांचा प्रवेश लगेच बंद होईल.", role_no_users: "टीम खाती आढळली नाहीत.", role_load_error: "वापरकर्ते आणता आले नाहीत", role_delete_error: "खाते काढता आले नाही", role_deleted: "टीम खाते काढले", role_access_error: "प्रवेश बदलता आला नाही", role_role_error: "भूमिका बदलता आली नाही", role_access_granted: "प्रवेश दिला", role_access_revoked: "प्रवेश काढला", role_is_admin: "{name} आता अॅडमिन आहेत", role_is_cashier: "{name} आता कॅशियर आहेत", common_loading: "लोड होत आहे...", common_creating: "खाते तयार होत आहे...", common_remove_busy: "काढत आहे...", common_cancel: "रद्द करा",
+  },
+  ta: {
+    nav_dashboard: "டாஷ்போர்டு", nav_pos: "பில்லிங்", nav_items: "பொருட்கள்", nav_ai_inventory: "AI சரக்கு", nav_categories: "வகைகள்", nav_promos: "சலுகைகள் மற்றும் பதிவு", nav_users: "பயனர்கள்", nav_settings: "அமைப்புகள்", nav_orders: "ஆர்டர்கள்", nav_forecast: "தேவை கணிப்பு", nav_shop_settings: "கடை அமைப்புகள்", nav_activity_promos: "செயல் பதிவு மற்றும் சலுகைகள்", nav_logout: "வெளியேறு",
+    auth_intro: "உங்கள் கணக்கைத் திறக்க உள்நுழையவும்", auth_email_or_id: "மின்னஞ்சல் அல்லது பயனர் ID", auth_show_password: "கடவுச்சொல்லைக் காட்டு", auth_new_here: "புதியவரா?", auth_create_account: "கணக்கை உருவாக்கு", auth_signup_title: "கணக்கை உருவாக்கு", auth_name: "பெயர்", auth_email: "மின்னஞ்சல்", auth_password_length: "8 முதல் 64 எழுத்துகள் பயன்படுத்தவும்.", auth_signup: "பதிவு செய்", auth_already: "ஏற்கனவே கணக்கு உள்ளதா?", auth_signin: "உள்நுழை", auth_login_success: "உள்நுழைவு வெற்றி", auth_signup_admin: "நிர்வாகி கணக்கு உருவானது. நீங்கள் உள்நுழைந்துள்ளீர்கள்.", auth_signup_waiting: "கணக்கு உருவானது. உள்நுழைய நிர்வாகி அணுகலை வழங்க வேண்டும்.", auth_signup_error: "கணக்கை உருவாக்க முடியவில்லை", auth_login_error: "மின்னஞ்சல்/பயனர் ID அல்லது கடவுச்சொல் தவறு",
+    role_title: "குழு பங்கு மற்றும் அணுகல்", role_help: "நிர்வாகிகள் பயனர்கள், பொருட்கள், சலுகைகள், அமைப்புகளை நிர்வகிப்பார்கள். காசாளர்கள் பில்லிங் மற்றும் ஆர்டர்களைக் கவனிப்பார்கள். கீழே அணுகலை வழங்கி பங்கைத் தேர்வுசெய்யவும்.", role_search: "பெயர், மின்னஞ்சல் அல்லது பயனர் ID தேடவும்", role_admin: "நிர்வாகி", role_cashier: "காசாளர்", role_allowed: "அணுகல் வழங்கப்பட்டது", role_waiting: "அணுகல் வழங்கப்படவில்லை", role_grant: "அணுகலை வழங்கு", role_revoke: "அணுகலை நீக்கு", role_set_admin: "நிர்வாகியாக்கு", role_set_cashier: "காசாளராக்கு", role_remove: "கணக்கை நீக்கு", role_remove_title: "குழு கணக்கை நீக்கவா?", role_remove_message: "{email} கணக்கை இந்தக் கடையிலிருந்து நீக்கவா? அணுகல் உடனே நிறுத்தப்படும்.", role_no_users: "குழு கணக்குகள் இல்லை.", role_load_error: "பயனர்களைப் பெற முடியவில்லை", role_delete_error: "கணக்கை நீக்க முடியவில்லை", role_deleted: "குழு கணக்கு நீக்கப்பட்டது", role_access_error: "அணுகலை மாற்ற முடியவில்லை", role_role_error: "பங்கை மாற்ற முடியவில்லை", role_access_granted: "அணுகல் வழங்கப்பட்டது", role_access_revoked: "அணுகல் நீக்கப்பட்டது", role_is_admin: "{name} இப்போது நிர்வாகி", role_is_cashier: "{name} இப்போது காசாளர்", common_loading: "ஏற்றுகிறது...", common_creating: "கணக்கு உருவாகிறது...", common_remove_busy: "நீக்குகிறது...", common_cancel: "ரத்து",
+  },
+  te: {
+    nav_dashboard: "డాష్‌బోర్డ్", nav_pos: "బిల్లింగ్", nav_items: "వస్తువులు", nav_ai_inventory: "AI నిల్వ", nav_categories: "వర్గాలు", nav_promos: "ఆఫర్లు మరియు లాగ్", nav_users: "వినియోగదారులు", nav_settings: "సెట్టింగులు", nav_orders: "ఆర్డర్లు", nav_forecast: "డిమాండ్ అంచనా", nav_shop_settings: "దుకాణ సెట్టింగులు", nav_activity_promos: "కార్యాచరణ లాగ్ మరియు ఆఫర్లు", nav_logout: "లాగ్ అవుట్",
+    auth_intro: "మీ ఖాతాలోకి వెళ్లడానికి సైన్ ఇన్ చేయండి", auth_email_or_id: "ఇమెయిల్ లేదా యూజర్ ID", auth_show_password: "పాస్‌వర్డ్ చూపించు", auth_new_here: "కొత్తవారా?", auth_create_account: "ఖాతా సృష్టించండి", auth_signup_title: "ఖాతా సృష్టించండి", auth_name: "పేరు", auth_email: "ఇమెయిల్", auth_password_length: "8 నుంచి 64 అక్షరాలు ఉపయోగించండి.", auth_signup: "సైన్ అప్", auth_already: "ఇప్పటికే ఖాతా ఉందా?", auth_signin: "సైన్ ఇన్", auth_login_success: "సైన్ ఇన్ విజయవంతం", auth_signup_admin: "అడ్మిన్ ఖాతా సృష్టించబడింది. మీరు సైన్ ఇన్ అయ్యారు.", auth_signup_waiting: "ఖాతా సృష్టించబడింది. సైన్ ఇన్ చేయడానికి అడ్మిన్ అనుమతి ఇవ్వాలి.", auth_signup_error: "ఖాతాను సృష్టించలేకపోయాం", auth_login_error: "ఇమెయిల్/యూజర్ ID లేదా పాస్‌వర్డ్ తప్పు",
+    role_title: "టీమ్ పాత్రలు మరియు యాక్సెస్", role_help: "అడ్మిన్లు వినియోగదారులు, ఉత్పత్తులు, ఆఫర్లు, సెట్టింగులను నిర్వహిస్తారు. క్యాషియర్లు బిల్లింగ్, ఆర్డర్లను చూసుకుంటారు. యాక్సెస్ ఇచ్చి పాత్రను ఎంచుకోండి.", role_search: "పేరు, ఇమెయిల్ లేదా యూజర్ ID వెతకండి", role_admin: "అడ్మిన్", role_cashier: "క్యాషియర్", role_allowed: "యాక్సెస్ ఉంది", role_waiting: "యాక్సెస్ ఇవ్వలేదు", role_grant: "యాక్సెస్ ఇవ్వండి", role_revoke: "యాక్సెస్ తీసేయండి", role_set_admin: "అడ్మిన్‌గా మార్చండి", role_set_cashier: "క్యాషియర్‌గా మార్చండి", role_remove: "ఖాతా తొలగించండి", role_remove_title: "టీమ్ ఖాతాను తొలగించాలా?", role_remove_message: "{email}ను ఈ స్టోర్ నుంచి తొలగించాలా? వారి యాక్సెస్ వెంటనే నిలిపివేయబడుతుంది.", role_no_users: "టీమ్ ఖాతాలు లేవు.", role_load_error: "వినియోగదారులను పొందలేకపోయాం", role_delete_error: "ఖాతాను తొలగించలేకపోయాం", role_deleted: "టీమ్ ఖాతా తొలగించబడింది", role_access_error: "యాక్సెస్‌ను మార్చలేకపోయాం", role_role_error: "పాత్రను మార్చలేకపోయాం", role_access_granted: "యాక్సెస్ ఇచ్చారు", role_access_revoked: "యాక్సెస్ తీసేశారు", role_is_admin: "{name} ఇప్పుడు అడ్మిన్", role_is_cashier: "{name} ఇప్పుడు క్యాషియర్", common_loading: "లోడ్ అవుతోంది...", common_creating: "ఖాతా సృష్టిస్తోంది...", common_remove_busy: "తొలగిస్తోంది...", common_cancel: "రద్దు",
+  },
+  bn: {
+    nav_dashboard: "ড্যাশবোর্ড", nav_pos: "বিলিং", nav_items: "পণ্য", nav_ai_inventory: "AI ইনভেন্টরি", nav_categories: "বিভাগ", nav_promos: "অফার ও কার্যকলাপ", nav_users: "ব্যবহারকারী", nav_settings: "সেটিংস", nav_orders: "অর্ডার", nav_forecast: "চাহিদার পূর্বাভাস", nav_shop_settings: "দোকানের সেটিংস", nav_activity_promos: "কার্যকলাপের লগ ও অফার", nav_logout: "লগ আউট",
+    auth_intro: "আপনার অ্যাকাউন্টে যেতে সাইন ইন করুন", auth_email_or_id: "ইমেল বা ইউজার আইডি", auth_show_password: "পাসওয়ার্ড দেখান", auth_new_here: "নতুন?", auth_create_account: "অ্যাকাউন্ট তৈরি করুন", auth_signup_title: "অ্যাকাউন্ট তৈরি করুন", auth_name: "নাম", auth_email: "ইমেল", auth_password_length: "৮ থেকে ৬৪ অক্ষর ব্যবহার করুন।", auth_signup: "সাইন আপ", auth_already: "আগে থেকেই অ্যাকাউন্ট আছে?", auth_signin: "সাইন ইন", auth_login_success: "সাইন ইন সফল হয়েছে", auth_signup_admin: "অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে। আপনি সাইন ইন করেছেন।", auth_signup_waiting: "অ্যাকাউন্ট তৈরি হয়েছে। সাইন ইন করতে অ্যাডমিনকে অ্যাক্সেস দিতে হবে।", auth_signup_error: "অ্যাকাউন্ট তৈরি করা যায়নি", auth_login_error: "ইমেল/ইউজার আইডি বা পাসওয়ার্ড ভুল",
+    role_title: "টিমের ভূমিকা ও অ্যাক্সেস", role_help: "অ্যাডমিনরা ব্যবহারকারী, পণ্য, অফার ও সেটিংস পরিচালনা করেন। ক্যাশিয়াররা বিলিং ও অর্ডার সামলান। নিচে অ্যাক্সেস দিন এবং ভূমিকা বেছে নিন।", role_search: "নাম, ইমেল বা ইউজার আইডি খুঁজুন", role_admin: "অ্যাডমিন", role_cashier: "ক্যাশিয়ার", role_allowed: "অ্যাক্সেস দেওয়া হয়েছে", role_waiting: "অ্যাক্সেস দেওয়া হয়নি", role_grant: "অ্যাক্সেস দিন", role_revoke: "অ্যাক্সেস বাতিল করুন", role_set_admin: "অ্যাডমিন করুন", role_set_cashier: "ক্যাশিয়ার করুন", role_remove: "অ্যাকাউন্ট সরান", role_remove_title: "টিম অ্যাকাউন্ট সরাবেন?", role_remove_message: "{email}কে এই দোকান থেকে সরাবেন? তার অ্যাক্সেস সঙ্গে সঙ্গে বন্ধ হবে।", role_no_users: "কোনও টিম অ্যাকাউন্ট পাওয়া যায়নি।", role_load_error: "ব্যবহারকারীদের আনা যায়নি", role_delete_error: "অ্যাকাউন্ট সরানো যায়নি", role_deleted: "টিম অ্যাকাউন্ট সরানো হয়েছে", role_access_error: "অ্যাক্সেস বদলানো যায়নি", role_role_error: "ভূমিকা বদলানো যায়নি", role_access_granted: "অ্যাক্সেস দেওয়া হয়েছে", role_access_revoked: "অ্যাক্সেস বাতিল হয়েছে", role_is_admin: "{name} এখন অ্যাডমিন", role_is_cashier: "{name} এখন ক্যাশিয়ার", common_loading: "লোড হচ্ছে...", common_creating: "অ্যাকাউন্ট তৈরি হচ্ছে...", common_remove_busy: "সরানো হচ্ছে...", common_cancel: "বাতিল",
+  },
+  kn: {
+    nav_dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", nav_pos: "ಬಿಲ್ಲಿಂಗ್", nav_items: "ವಸ್ತುಗಳು", nav_ai_inventory: "AI ದಾಸ್ತಾನು", nav_categories: "ವರ್ಗಗಳು", nav_promos: "ಆಫರ್‌ಗಳು ಮತ್ತು ದಾಖಲೆ", nav_users: "ಬಳಕೆದಾರರು", nav_settings: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", nav_orders: "ಆರ್ಡರ್‌ಗಳು", nav_forecast: "ಬೇಡಿಕೆ ಮುನ್ಸೂಚನೆ", nav_shop_settings: "ಅಂಗಡಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳು", nav_activity_promos: "ಚಟುವಟಿಕೆ ದಾಖಲೆ ಮತ್ತು ಆಫರ್‌ಗಳು", nav_logout: "ಲಾಗ್ ಔಟ್",
+    auth_intro: "ನಿಮ್ಮ ಖಾತೆಗೆ ಹೋಗಲು ಸೈನ್ ಇನ್ ಮಾಡಿ", auth_email_or_id: "ಇಮೇಲ್ ಅಥವಾ ಬಳಕೆದಾರ ID", auth_show_password: "ಪಾಸ್‌ವರ್ಡ್ ತೋರಿಸಿ", auth_new_here: "ಹೊಸಬರೇ?", auth_create_account: "ಖಾತೆ ರಚಿಸಿ", auth_signup_title: "ಖಾತೆ ರಚಿಸಿ", auth_name: "ಹೆಸರು", auth_email: "ಇಮೇಲ್", auth_password_length: "8ರಿಂದ 64 ಅಕ್ಷರಗಳನ್ನು ಬಳಸಿ.", auth_signup: "ಸೈನ್ ಅಪ್", auth_already: "ಈಗಾಗಲೇ ಖಾತೆ ಇದೆಯೇ?", auth_signin: "ಸೈನ್ ಇನ್", auth_login_success: "ಸೈನ್ ಇನ್ ಯಶಸ್ವಿಯಾಗಿದೆ", auth_signup_admin: "ನಿರ್ವಾಹಕ ಖಾತೆ ರಚಿಸಲಾಗಿದೆ. ನೀವು ಸೈನ್ ಇನ್ ಆಗಿದ್ದೀರಿ.", auth_signup_waiting: "ಖಾತೆ ರಚಿಸಲಾಗಿದೆ. ಸೈನ್ ಇನ್ ಮಾಡಲು ನಿರ್ವಾಹಕರು ಪ್ರವೇಶ ನೀಡಬೇಕು.", auth_signup_error: "ಖಾತೆ ರಚಿಸಲಾಗಲಿಲ್ಲ", auth_login_error: "ಇಮೇಲ್/ಬಳಕೆದಾರ ID ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ",
+    role_title: "ತಂಡದ ಪಾತ್ರಗಳು ಮತ್ತು ಪ್ರವೇಶ", role_help: "ನಿರ್ವಾಹಕರು ಬಳಕೆದಾರರು, ಉತ್ಪನ್ನಗಳು, ಆಫರ್‌ಗಳು ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸುತ್ತಾರೆ. ಕ್ಯಾಶಿಯರ್‌ಗಳು ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಆರ್ಡರ್‌ಗಳನ್ನು ನೋಡಿಕೊಳ್ಳುತ್ತಾರೆ. ಕೆಳಗೆ ಪ್ರವೇಶ ನೀಡಿ ಮತ್ತು ಪಾತ್ರ ಆರಿಸಿ.", role_search: "ಹೆಸರು, ಇಮೇಲ್ ಅಥವಾ ಬಳಕೆದಾರ ID ಹುಡುಕಿ", role_admin: "ನಿರ್ವಾಹಕ", role_cashier: "ಕ್ಯಾಶಿಯರ್", role_allowed: "ಪ್ರವೇಶ ನೀಡಲಾಗಿದೆ", role_waiting: "ಪ್ರವೇಶ ನೀಡಿಲ್ಲ", role_grant: "ಪ್ರವೇಶ ನೀಡಿ", role_revoke: "ಪ್ರವೇಶ ತೆಗೆದುಹಾಕಿ", role_set_admin: "ನಿರ್ವಾಹಕರನ್ನಾಗಿ ಮಾಡಿ", role_set_cashier: "ಕ್ಯಾಶಿಯರ್ ಮಾಡಿ", role_remove: "ಖಾತೆ ತೆಗೆದುಹಾಕಿ", role_remove_title: "ತಂಡದ ಖಾತೆ ತೆಗೆದುಹಾಕಬೇಕೇ?", role_remove_message: "{email} ಅವರನ್ನು ಈ ಅಂಗಡಿಯಿಂದ ತೆಗೆದುಹಾಕಬೇಕೇ? ಅವರ ಪ್ರವೇಶ ತಕ್ಷಣ ನಿಲ್ಲುತ್ತದೆ.", role_no_users: "ತಂಡದ ಖಾತೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ.", role_load_error: "ಬಳಕೆದಾರರನ್ನು ತರಲಾಗಲಿಲ್ಲ", role_delete_error: "ಖಾತೆ ತೆಗೆದುಹಾಕಲಾಗಲಿಲ್ಲ", role_deleted: "ತಂಡದ ಖಾತೆ ತೆಗೆದುಹಾಕಲಾಗಿದೆ", role_access_error: "ಪ್ರವೇಶ ಬದಲಾಯಿಸಲಾಗಲಿಲ್ಲ", role_role_error: "ಪಾತ್ರ ಬದಲಾಯಿಸಲಾಗಲಿಲ್ಲ", role_access_granted: "ಪ್ರವೇಶ ನೀಡಲಾಗಿದೆ", role_access_revoked: "ಪ್ರವೇಶ ತೆಗೆದುಹಾಕಲಾಗಿದೆ", role_is_admin: "{name} ಈಗ ನಿರ್ವಾಹಕರು", role_is_cashier: "{name} ಈಗ ಕ್ಯಾಶಿಯರ್", common_loading: "ಲೋಡ್ ಆಗುತ್ತಿದೆ...", common_creating: "ಖಾತೆ ರಚಿಸಲಾಗುತ್ತಿದೆ...", common_remove_busy: "ತೆಗೆದುಹಾಕಲಾಗುತ್ತಿದೆ...", common_cancel: "ರದ್ದು",
+  },
+  gu: {
+    nav_dashboard: "ડેશબોર્ડ", nav_pos: "બિલિંગ", nav_items: "વસ્તુઓ", nav_ai_inventory: "AI ઇન્વેન્ટરી", nav_categories: "શ્રેણીઓ", nav_promos: "ઓફર અને પ્રવૃત્તિ", nav_users: "વપરાશકર્તાઓ", nav_settings: "સેટિંગ્સ", nav_orders: "ઓર્ડર", nav_forecast: "માગનો અંદાજ", nav_shop_settings: "દુકાન સેટિંગ્સ", nav_activity_promos: "પ્રવૃત્તિ લોગ અને ઓફર", nav_logout: "લૉગ આઉટ",
+    auth_intro: "તમારા ખાતામાં જવા માટે સાઇન ઇન કરો", auth_email_or_id: "ઇમેઇલ અથવા યુઝર ID", auth_show_password: "પાસવર્ડ બતાવો", auth_new_here: "નવા છો?", auth_create_account: "ખાતું બનાવો", auth_signup_title: "ખાતું બનાવો", auth_name: "નામ", auth_email: "ઇમેઇલ", auth_password_length: "8 થી 64 અક્ષરો વાપરો.", auth_signup: "સાઇન અપ", auth_already: "પહેલેથી ખાતું છે?", auth_signin: "સાઇન ઇન", auth_login_success: "સાઇન ઇન સફળ", auth_signup_admin: "એડમિન ખાતું બન્યું. તમે સાઇન ઇન છો.", auth_signup_waiting: "ખાતું બન્યું. સાઇન ઇન પહેલાં એડમિને ઍક્સેસ આપવી પડશે.", auth_signup_error: "ખાતું બનાવી શકાયું નથી", auth_login_error: "ઇમેઇલ/યુઝર ID અથવા પાસવર્ડ ખોટો છે",
+    role_title: "ટીમની ભૂમિકા અને ઍક્સેસ", role_help: "એડમિન વપરાશકર્તાઓ, ઉત્પાદનો, ઑફર અને સેટિંગ્સ સંભાળે છે. કેશિયર બિલિંગ અને ઓર્ડર સંભાળે છે. નીચે ઍક્સેસ આપો અને ભૂમિકા પસંદ કરો.", role_search: "નામ, ઇમેઇલ અથવા યુઝર ID શોધો", role_admin: "એડમિન", role_cashier: "કેશિયર", role_allowed: "ઍક્સેસ મંજૂર", role_waiting: "ઍક્સેસ આપવામાં આવી નથી", role_grant: "ઍક્સેસ આપો", role_revoke: "ઍક્સેસ દૂર કરો", role_set_admin: "એડમિન બનાવો", role_set_cashier: "કેશિયર બનાવો", role_remove: "ખાતું દૂર કરો", role_remove_title: "ટીમનું ખાતું દૂર કરવું?", role_remove_message: "{email}ને આ દુકાનમાંથી દૂર કરવું? તેમની ઍક્સેસ તરત બંધ થશે.", role_no_users: "ટીમનાં ખાતાં મળ્યાં નથી.", role_load_error: "વપરાશકર્તાઓ મેળવી શકાયા નથી", role_delete_error: "ખાતું દૂર કરી શકાયું નથી", role_deleted: "ટીમનું ખાતું દૂર કર્યું", role_access_error: "ઍક્સેસ બદલી શકાયો નથી", role_role_error: "ભૂમિકા બદલી શકાઈ નથી", role_access_granted: "ઍક્સેસ આપી", role_access_revoked: "ઍક્સેસ દૂર કરી", role_is_admin: "{name} હવે એડમિન છે", role_is_cashier: "{name} હવે કેશિયર છે", common_loading: "લોડ થઈ રહ્યું છે...", common_creating: "ખાતું બની રહ્યું છે...", common_remove_busy: "દૂર થઈ રહ્યું છે...", common_cancel: "રદ કરો",
+  },
+};
+
+const COMMON_LABELS = {
+  en: { nav_manage: "Manage", role_label: "Role", notifications_title: "Store Notifications", notifications_aria: "{count} new alerts", notifications_none: "No stock or sales alerts.", notifications_mark_all: "Mark all seen", notifications_more: "+{count} more alerts", notifications_seen: "Seen", notifications_mark_seen: "Mark as seen", language_title: "App and AI language" },
+  hi: { nav_manage: "प्रबंधन", role_label: "भूमिका", notifications_title: "स्टोर सूचनाएँ", notifications_aria: "{count} नई सूचनाएँ", notifications_none: "स्टॉक या बिक्री की कोई सूचना नहीं।", notifications_mark_all: "सभी को देखा हुआ चिह्नित करें", notifications_more: "+{count} और सूचनाएँ", notifications_seen: "देखा गया", notifications_mark_seen: "देखा हुआ चिह्नित करें", language_title: "ऐप और AI की भाषा" },
+  mr: { nav_manage: "व्यवस्थापन", role_label: "भूमिका", notifications_title: "दुकान सूचना", notifications_aria: "{count} नवीन सूचना", notifications_none: "साठा किंवा विक्रीविषयी सूचना नाहीत.", notifications_mark_all: "सर्व पाहिल्याचे चिन्हांकित करा", notifications_more: "+{count} आणखी सूचना", notifications_seen: "पाहिले", notifications_mark_seen: "पाहिल्याचे चिन्हांकित करा", language_title: "अॅप आणि AI ची भाषा" },
+  ta: { nav_manage: "நிர்வகி", role_label: "பங்கு", notifications_title: "கடை அறிவிப்புகள்", notifications_aria: "{count} புதிய அறிவிப்புகள்", notifications_none: "சரக்கு அல்லது விற்பனை அறிவிப்புகள் இல்லை.", notifications_mark_all: "அனைத்தையும் பார்த்ததாகக் குறி", notifications_more: "+{count} மேலும் அறிவிப்புகள்", notifications_seen: "பார்த்தது", notifications_mark_seen: "பார்த்ததாகக் குறி", language_title: "செயலி மற்றும் AI மொழி" },
+  te: { nav_manage: "నిర్వహణ", role_label: "పాత్ర", notifications_title: "స్టోర్ నోటిఫికేషన్లు", notifications_aria: "{count} కొత్త హెచ్చరికలు", notifications_none: "నిల్వ లేదా అమ్మకాల హెచ్చరికలు లేవు.", notifications_mark_all: "అన్నీ చూసినట్లు గుర్తించండి", notifications_more: "+{count} మరిన్ని నోటిఫికేషన్లు", notifications_seen: "చూశారు", notifications_mark_seen: "చూసినట్లు గుర్తించండి", language_title: "యాప్ మరియు AI భాష" },
+  bn: { nav_manage: "পরিচালনা", role_label: "ভূমিকা", notifications_title: "দোকানের বিজ্ঞপ্তি", notifications_aria: "{count}টি নতুন সতর্কতা", notifications_none: "স্টক বা বিক্রির কোনও সতর্কতা নেই।", notifications_mark_all: "সব দেখা হয়েছে বলে চিহ্নিত করুন", notifications_more: "+{count}টি আরও বিজ্ঞপ্তি", notifications_seen: "দেখা হয়েছে", notifications_mark_seen: "দেখা হয়েছে বলে চিহ্নিত করুন", language_title: "অ্যাপ ও AI-এর ভাষা" },
+  kn: { nav_manage: "ನಿರ್ವಹಣೆ", role_label: "ಪಾತ್ರ", notifications_title: "ಅಂಗಡಿ ಸೂಚನೆಗಳು", notifications_aria: "{count} ಹೊಸ ಎಚ್ಚರಿಕೆಗಳು", notifications_none: "ದಾಸ್ತಾನು ಅಥವಾ ಮಾರಾಟದ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ.", notifications_mark_all: "ಎಲ್ಲವನ್ನೂ ನೋಡಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿ", notifications_more: "+{count} ಇನ್ನಷ್ಟು ಸೂಚನೆಗಳು", notifications_seen: "ನೋಡಲಾಗಿದೆ", notifications_mark_seen: "ನೋಡಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿ", language_title: "ಆ್ಯಪ್ ಮತ್ತು AI ಭಾಷೆ" },
+  gu: { nav_manage: "વ્યવસ્થાપન", role_label: "ભૂમિકા", notifications_title: "દુકાનની સૂચનાઓ", notifications_aria: "{count} નવી ચેતવણીઓ", notifications_none: "સ્ટોક અથવા વેચાણની કોઈ સૂચના નથી.", notifications_mark_all: "બધી જોઈ લીધી એવું ચિહ્નિત કરો", notifications_more: "+{count} વધુ સૂચનાઓ", notifications_seen: "જોયું", notifications_mark_seen: "જોયું એવું ચિહ્નિત કરો", language_title: "એપ અને AIની ભાષા" },
+};
+
+const FEATURE_TRANSLATIONS = {
+  en: {
+    report_back: "Back to Items", report_title: "Inventory reports", report_subtitle: "Sales and stock movement summarized from completed database orders.", report_period: "Period", report_days: "{days} days",
+    report_category_sales: "Category sales", report_units_sold: "{count} units sold", report_no_category_sales: "No category sales found in the selected period.", report_fast: "Fast moving", report_fast_subtitle: "Top products with recorded sales", report_slow: "Slow moving", report_slow_subtitle: "Products with sales, sorted by lowest units", report_dead: "Dead stock", report_dead_subtitle: "Products currently in stock with no completed sale during this period.",
+    report_no_records: "No matching database records for this period.", report_loading: "Loading report data…", report_history: "Stock movement history", report_history_subtitle: "Latest stock events, with quantity before and after each change.", report_no_history: "No stock movement has been recorded yet.", report_when: "When", report_product: "Product", report_category: "Category", report_units: "Units", report_stock: "Stock", report_sales: "Sales", report_type: "Type", report_change: "Change", report_before: "Before", report_after: "After", report_reference: "Reference",
+    pos_mobile: "Mobile", pos_phone_hint: "10-digit phone (auto-lookup)", pos_phone_title: "Enter a 10-digit Indian mobile number starting with 6, 7, 8, or 9", pos_customer: "Customer", pos_customer_name: "Customer name", pos_redeem: "Redeem", pos_points: "pts", pos_points_aria: "Loyalty points to redeem, up to {count}", pos_cart_empty: "No items in the cart.",
+    chat_prompt_top: "What are my top selling products and why?", chat_prompt_restock: "Which items need urgent restocking?", chat_prompt_gst: "What is standard GST slab on packaged snacks in India?", chat_prompt_bundles: "Suggest 3 weekend bundle offers to boost store revenue", chat_reviewing: "Reviewing your store data", chat_listen: "Listen ({language})", chat_remove: "Remove", chat_captured_photo: "Captured photo", chat_photo_ready: "ready to send", chat_ai_unavailable: "The AI assistant is temporarily busy. Please try again in a moment.", chat_ai_error: "The AI assistant could not answer right now. Please try again."
+  },
+  hi: {
+    report_back: "आइटम पर वापस जाएँ", report_title: "इन्वेंटरी रिपोर्ट", report_subtitle: "पूरे हो चुके ऑर्डर से बिक्री और स्टॉक की जानकारी।", report_period: "अवधि", report_days: "{days} दिन",
+    report_category_sales: "श्रेणी की बिक्री", report_units_sold: "{count} यूनिट बिकीं", report_no_category_sales: "चुनी गई अवधि में श्रेणी की बिक्री नहीं मिली।", report_fast: "तेज़ी से बिकने वाले", report_fast_subtitle: "दर्ज बिक्री वाले शीर्ष उत्पाद", report_slow: "धीरे बिकने वाले", report_slow_subtitle: "बिक्री वाले उत्पाद, सबसे कम यूनिट के क्रम में", report_dead: "बिना बिक्री का स्टॉक", report_dead_subtitle: "इस अवधि में बिक्री न हुए, अभी स्टॉक में मौजूद उत्पाद।",
+    report_no_records: "इस अवधि के लिए कोई मेल खाता रिकॉर्ड नहीं मिला।", report_loading: "रिपोर्ट लोड हो रही है…", report_history: "स्टॉक गतिविधि इतिहास", report_history_subtitle: "हाल की स्टॉक गतिविधियाँ और बदलाव से पहले व बाद की मात्रा।", report_no_history: "अभी तक स्टॉक गतिविधि दर्ज नहीं हुई है।", report_when: "कब", report_product: "उत्पाद", report_category: "श्रेणी", report_units: "यूनिट", report_stock: "स्टॉक", report_sales: "बिक्री", report_type: "प्रकार", report_change: "बदलाव", report_before: "पहले", report_after: "बाद में", report_reference: "संदर्भ",
+    pos_mobile: "मोबाइल", pos_phone_hint: "10 अंकों का फ़ोन (अपने आप खोजें)", pos_phone_title: "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का भारतीय मोबाइल नंबर लिखें", pos_customer: "ग्राहक", pos_customer_name: "ग्राहक का नाम", pos_redeem: "रिडीम करें", pos_points: "अंक", pos_points_aria: "रिडीम करने के लॉयल्टी अंक, अधिकतम {count}", pos_cart_empty: "कार्ट में कोई वस्तु नहीं है।",
+    chat_prompt_top: "मेरे सबसे ज़्यादा बिकने वाले उत्पाद कौन से हैं और क्यों?", chat_prompt_restock: "किन वस्तुओं का स्टॉक तुरंत भरना चाहिए?", chat_prompt_gst: "भारत में पैकेट वाले स्नैक्स पर सामान्य GST दर क्या है?", chat_prompt_bundles: "बिक्री बढ़ाने के लिए सप्ताहांत के 3 बंडल ऑफ़र सुझाएँ", chat_reviewing: "आपकी दुकान की जानकारी देख रहे हैं", chat_listen: "सुनें ({language})", chat_remove: "हटाएँ", chat_captured_photo: "खींची गई तस्वीर", chat_photo_ready: "भेजने के लिए तैयार", chat_ai_unavailable: "AI सेवा उपलब्ध नहीं है। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।", chat_ai_error: "AI सहायक अभी जवाब नहीं दे सका। कृपया फिर कोशिश करें।"
+  },
+  mr: {
+    report_back: "वस्तूंकडे परत जा", report_title: "इन्व्हेंटरी अहवाल", report_subtitle: "पूर्ण झालेल्या ऑर्डरमधील विक्री आणि स्टॉक हालचालींचा सारांश.", report_period: "कालावधी", report_days: "{days} दिवस",
+    report_category_sales: "श्रेणीनुसार विक्री", report_units_sold: "{count} नग विकले", report_no_category_sales: "निवडलेल्या कालावधीत श्रेणीची विक्री आढळली नाही.", report_fast: "जलद विक्री", report_fast_subtitle: "नोंद झालेल्या विक्रीतील आघाडीची उत्पादने", report_slow: "मंद विक्री", report_slow_subtitle: "विक्री झालेली उत्पादने, कमी नगांपासून क्रमाने", report_dead: "न विकलेला स्टॉक", report_dead_subtitle: "या कालावधीत विक्री न झालेले आणि सध्या स्टॉकमध्ये असलेले उत्पादन.",
+    report_no_records: "या कालावधीसाठी जुळणारी नोंद नाही.", report_loading: "अहवाल लोड होत आहे…", report_history: "स्टॉक हालचालींचा इतिहास", report_history_subtitle: "अलीकडील स्टॉक घटना आणि बदलापूर्वी व नंतरचे प्रमाण.", report_no_history: "अद्याप स्टॉक हालचालीची नोंद नाही.", report_when: "वेळ", report_product: "उत्पादन", report_category: "श्रेणी", report_units: "नग", report_stock: "स्टॉक", report_sales: "विक्री", report_type: "प्रकार", report_change: "बदल", report_before: "आधी", report_after: "नंतर", report_reference: "संदर्भ",
+    pos_mobile: "मोबाईल", pos_phone_hint: "10 अंकी फोन (आपोआप शोध)", pos_phone_title: "6, 7, 8 किंवा 9 ने सुरू होणारा 10 अंकी भारतीय मोबाईल क्रमांक टाका", pos_customer: "ग्राहक", pos_customer_name: "ग्राहकाचे नाव", pos_redeem: "रिडीम करा", pos_points: "गुण", pos_points_aria: "रिडीम करण्यासाठी लॉयल्टी गुण, जास्तीत जास्त {count}", pos_cart_empty: "कार्टमध्ये वस्तू नाहीत.",
+    chat_prompt_top: "माझी सर्वाधिक विकली जाणारी उत्पादने कोणती आणि का?", chat_prompt_restock: "कोणत्या वस्तूंचा साठा तातडीने भरावा?", chat_prompt_gst: "भारतात पॅकेज्ड स्नॅक्सवरील सामान्य GST दर किती आहे?", chat_prompt_bundles: "दुकानाची विक्री वाढवण्यासाठी वीकेंडचे 3 बंडल ऑफर सुचवा", chat_reviewing: "तुमच्या दुकानाची माहिती पाहत आहे", chat_listen: "ऐका ({language})", chat_remove: "काढा", chat_captured_photo: "काढलेला फोटो", chat_photo_ready: "पाठवण्यासाठी तयार", chat_ai_unavailable: "AI सेवा उपलब्ध नाही. इंटरनेट जोडणी तपासून पुन्हा प्रयत्न करा.", chat_ai_error: "AI सहाय्यक सध्या उत्तर देऊ शकला नाही. कृपया पुन्हा प्रयत्न करा."
+  },
+  ta: {
+    report_back: "பொருட்களுக்குத் திரும்பு", report_title: "சரக்கு அறிக்கைகள்", report_subtitle: "முடிக்கப்பட்ட ஆர்டர்களின் விற்பனை மற்றும் சரக்கு நகர்வு சுருக்கம்.", report_period: "காலம்", report_days: "{days} நாட்கள்",
+    report_category_sales: "வகை விற்பனை", report_units_sold: "{count} அலகுகள் விற்றன", report_no_category_sales: "தேர்ந்தெடுத்த காலத்தில் வகை விற்பனை இல்லை.", report_fast: "வேகமாக விற்பவை", report_fast_subtitle: "பதிவான விற்பனையில் முன்னணி பொருட்கள்", report_slow: "மெதுவாக விற்பவை", report_slow_subtitle: "குறைந்த அலகுகளிலிருந்து வரிசைப்படுத்திய விற்பனைப் பொருட்கள்", report_dead: "விற்காத சரக்கு", report_dead_subtitle: "இந்தக் காலத்தில் விற்பனை இல்லாமல் தற்போது இருப்பில் உள்ள பொருட்கள்.",
+    report_no_records: "இந்தக் காலத்திற்கு பொருந்தும் பதிவுகள் இல்லை.", report_loading: "அறிக்கை ஏற்றப்படுகிறது…", report_history: "சரக்கு நகர்வு வரலாறு", report_history_subtitle: "சமீபத்திய சரக்கு நிகழ்வுகள் மற்றும் மாற்றத்திற்கு முந்தைய, பிந்தைய அளவு.", report_no_history: "சரக்கு நகர்வு இன்னும் பதிவு செய்யப்படவில்லை.", report_when: "நேரம்", report_product: "பொருள்", report_category: "வகை", report_units: "அலகுகள்", report_stock: "சரக்கு", report_sales: "விற்பனை", report_type: "வகை", report_change: "மாற்றம்", report_before: "முன்", report_after: "பின்", report_reference: "குறிப்பு",
+    pos_mobile: "கைபேசி", pos_phone_hint: "10 இலக்க எண் (தானியங்கு தேடல்)", pos_phone_title: "6, 7, 8 அல்லது 9ல் தொடங்கும் 10 இலக்க இந்திய கைபேசி எண்ணை உள்ளிடவும்", pos_customer: "வாடிக்கையாளர்", pos_customer_name: "வாடிக்கையாளர் பெயர்", pos_redeem: "புள்ளிகளைப் பயன்படுத்து", pos_points: "புள்ளிகள்", pos_points_aria: "பயன்படுத்தக்கூடிய விசுவாசப் புள்ளிகள், அதிகபட்சம் {count}", pos_cart_empty: "கூடையில் பொருட்கள் இல்லை.",
+    chat_prompt_top: "அதிகம் விற்பனையாகும் பொருட்கள் எவை, ஏன்?", chat_prompt_restock: "எந்தப் பொருட்களுக்கு உடனடி மறுசரக்கு தேவை?", chat_prompt_gst: "இந்தியாவில் பொதி செய்யப்பட்ட தின்பண்டங்களுக்கான GST விகிதம் என்ன?", chat_prompt_bundles: "விற்பனையை உயர்த்த 3 வார இறுதி தொகுப்பு சலுகைகளைப் பரிந்துரைக்கவும்", chat_reviewing: "உங்கள் கடைத் தரவைப் பார்க்கிறது", chat_listen: "கேளுங்கள் ({language})", chat_remove: "அகற்று", chat_captured_photo: "புகைப்படம்", chat_photo_ready: "அனுப்பத் தயார்", chat_ai_unavailable: "AI சேவை கிடைக்கவில்லை. இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", chat_ai_error: "AI உதவியாளர் இப்போது பதிலளிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+  },
+  te: {
+    report_back: "వస్తువులకు తిరిగి వెళ్ళండి", report_title: "ఇన్వెంటరీ నివేదికలు", report_subtitle: "పూర్తయిన ఆర్డర్ల విక్రయాలు మరియు స్టాక్ కదలికల సారాంశం.", report_period: "కాలవ్యవధి", report_days: "{days} రోజులు",
+    report_category_sales: "వర్గం అమ్మకాలు", report_units_sold: "{count} యూనిట్లు అమ్ముడయ్యాయి", report_no_category_sales: "ఎంచుకున్న కాలంలో వర్గం అమ్మకాలు లేవు.", report_fast: "వేగంగా అమ్ముడయ్యేవి", report_fast_subtitle: "నమోదైన అమ్మకాలలో అగ్ర ఉత్పత్తులు", report_slow: "నెమ్మదిగా అమ్ముడయ్యేవి", report_slow_subtitle: "తక్కువ యూనిట్ల నుంచి క్రమబద్ధీకరించిన అమ్మకాల ఉత్పత్తులు", report_dead: "అమ్ముడుకాని నిల్వ", report_dead_subtitle: "ఈ కాలంలో అమ్మకాలు లేని, ప్రస్తుతం నిల్వలో ఉన్న ఉత్పత్తులు.",
+    report_no_records: "ఈ కాలానికి సరిపోలే రికార్డులు లేవు.", report_loading: "నివేదిక లోడ్ అవుతోంది…", report_history: "స్టాక్ కదలిక చరిత్ర", report_history_subtitle: "ఇటీవలి స్టాక్ మార్పులు మరియు మార్పుకు ముందు, తరువాత పరిమాణం.", report_no_history: "స్టాక్ కదలిక ఇంకా నమోదు కాలేదు.", report_when: "సమయం", report_product: "ఉత్పత్తి", report_category: "వర్గం", report_units: "యూనిట్లు", report_stock: "స్టాక్", report_sales: "అమ్మకాలు", report_type: "రకం", report_change: "మార్పు", report_before: "ముందు", report_after: "తరువాత", report_reference: "సూచన",
+    pos_mobile: "మొబైల్", pos_phone_hint: "10 అంకెల ఫోన్ (ఆటో లుక్‌అప్)", pos_phone_title: "6, 7, 8 లేదా 9తో ప్రారంభమయ్యే 10 అంకెల భారతీయ మొబైల్ నంబర్ నమోదు చేయండి", pos_customer: "కస్టమర్", pos_customer_name: "కస్టమర్ పేరు", pos_redeem: "రిడీమ్ చేయండి", pos_points: "పాయింట్లు", pos_points_aria: "రిడీమ్ చేయడానికి లాయల్టీ పాయింట్లు, గరిష్ఠం {count}", pos_cart_empty: "కార్ట్‌లో వస్తువులు లేవు.",
+    chat_prompt_top: "నా అత్యధికంగా అమ్ముడయ్యే ఉత్పత్తులు ఏవి, ఎందుకు?", chat_prompt_restock: "ఏ వస్తువులకు వెంటనే మళ్లీ స్టాక్ అవసరం?", chat_prompt_gst: "భారతదేశంలో ప్యాక్ చేసిన స్నాక్స్‌పై సాధారణ GST రేటు ఎంత?", chat_prompt_bundles: "అమ్మకాలు పెంచడానికి 3 వారాంతపు బండిల్ ఆఫర్లు సూచించండి", chat_reviewing: "మీ దుకాణం డేటాను పరిశీలిస్తోంది", chat_listen: "వినండి ({language})", chat_remove: "తొలగించు", chat_captured_photo: "తీసిన ఫోటో", chat_photo_ready: "పంపడానికి సిద్ధంగా ఉంది", chat_ai_unavailable: "AI సేవ అందుబాటులో లేదు. ఇంటర్నెట్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.", chat_ai_error: "AI సహాయకుడు ఇప్పుడు సమాధానం ఇవ్వలేకపోయాడు. మళ్లీ ప్రయత్నించండి."
+  },
+  bn: {
+    report_back: "আইটেমে ফিরে যান", report_title: "ইনভেন্টরি রিপোর্ট", report_subtitle: "সম্পন্ন অর্ডার থেকে বিক্রি ও স্টক চলাচলের সারাংশ।", report_period: "সময়কাল", report_days: "{days} দিন",
+    report_category_sales: "বিভাগ অনুযায়ী বিক্রি", report_units_sold: "{count}টি ইউনিট বিক্রি", report_no_category_sales: "নির্বাচিত সময়ে কোনো বিভাগীয় বিক্রি নেই।", report_fast: "দ্রুত বিক্রি", report_fast_subtitle: "নথিভুক্ত বিক্রির শীর্ষ পণ্য", report_slow: "ধীর বিক্রি", report_slow_subtitle: "কম ইউনিট থেকে সাজানো বিক্রিত পণ্য", report_dead: "অবিক্রীত স্টক", report_dead_subtitle: "এই সময়ে বিক্রি হয়নি, এখনও স্টকে আছে এমন পণ্য।",
+    report_no_records: "এই সময়ের জন্য কোনো মিল থাকা রেকর্ড নেই।", report_loading: "রিপোর্ট লোড হচ্ছে…", report_history: "স্টক চলাচলের ইতিহাস", report_history_subtitle: "সাম্প্রতিক স্টক পরিবর্তন এবং পরিবর্তনের আগে ও পরের পরিমাণ।", report_no_history: "এখনও কোনো স্টক চলাচল নথিভুক্ত হয়নি।", report_when: "সময়", report_product: "পণ্য", report_category: "বিভাগ", report_units: "ইউনিট", report_stock: "স্টক", report_sales: "বিক্রি", report_type: "ধরন", report_change: "পরিবর্তন", report_before: "আগে", report_after: "পরে", report_reference: "রেফারেন্স",
+    pos_mobile: "মোবাইল", pos_phone_hint: "১০ সংখ্যার ফোন (স্বয়ংক্রিয় খোঁজ)", pos_phone_title: "৬, ৭, ৮ বা ৯ দিয়ে শুরু হওয়া ১০ সংখ্যার ভারতীয় মোবাইল নম্বর লিখুন", pos_customer: "গ্রাহক", pos_customer_name: "গ্রাহকের নাম", pos_redeem: "রিডিম করুন", pos_points: "পয়েন্ট", pos_points_aria: "রিডিমের জন্য লয়্যালটি পয়েন্ট, সর্বোচ্চ {count}", pos_cart_empty: "কার্টে কোনো পণ্য নেই।",
+    chat_prompt_top: "আমার সবচেয়ে বেশি বিক্রি হওয়া পণ্য কোনগুলো এবং কেন?", chat_prompt_restock: "কোন পণ্যগুলোতে জরুরি স্টক ভরা দরকার?", chat_prompt_gst: "ভারতে প্যাকেটজাত স্ন্যাকসে সাধারণ GST হার কত?", chat_prompt_bundles: "বিক্রি বাড়াতে ৩টি সপ্তাহান্তের বান্ডেল অফার দিন", chat_reviewing: "আপনার দোকানের তথ্য দেখা হচ্ছে", chat_listen: "শুনুন ({language})", chat_remove: "সরান", chat_captured_photo: "তোলা ছবি", chat_photo_ready: "পাঠানোর জন্য প্রস্তুত", chat_ai_unavailable: "AI পরিষেবা পাওয়া যাচ্ছে না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।", chat_ai_error: "AI সহকারী এখন উত্তর দিতে পারেনি। আবার চেষ্টা করুন।"
+  },
+  kn: {
+    report_back: "ವಸ್ತುಗಳಿಗೆ ಹಿಂತಿರುಗಿ", report_title: "ದಾಸ್ತಾನು ವರದಿಗಳು", report_subtitle: "ಪೂರ್ಣಗೊಂಡ ಆರ್ಡರ್‌ಗಳ ಮಾರಾಟ ಮತ್ತು ಸ್ಟಾಕ್ ಚಲನೆಯ ಸಾರಾಂಶ.", report_period: "ಅವಧಿ", report_days: "{days} ದಿನಗಳು",
+    report_category_sales: "ವರ್ಗದ ಮಾರಾಟ", report_units_sold: "{count} ಘಟಕಗಳು ಮಾರಾಟವಾಗಿವೆ", report_no_category_sales: "ಆಯ್ದ ಅವಧಿಯಲ್ಲಿ ವರ್ಗದ ಮಾರಾಟ ಕಂಡುಬಂದಿಲ್ಲ.", report_fast: "ವೇಗವಾಗಿ ಮಾರಾಟವಾಗುವವು", report_fast_subtitle: "ದಾಖಲಾದ ಮಾರಾಟದ ಪ್ರಮುಖ ಉತ್ಪನ್ನಗಳು", report_slow: "ನಿಧಾನವಾಗಿ ಮಾರಾಟವಾಗುವವು", report_slow_subtitle: "ಕಡಿಮೆ ಘಟಕಗಳಿಂದ ಕ್ರಮಗೊಳಿಸಿದ ಮಾರಾಟದ ಉತ್ಪನ್ನಗಳು", report_dead: "ಮಾರಾಟವಾಗದ ಸ್ಟಾಕ್", report_dead_subtitle: "ಈ ಅವಧಿಯಲ್ಲಿ ಮಾರಾಟವಾಗದೆ ಈಗಲೂ ಸ್ಟಾಕ್‌ನಲ್ಲಿರುವ ಉತ್ಪನ್ನಗಳು.",
+    report_no_records: "ಈ ಅವಧಿಗೆ ಹೊಂದುವ ದಾಖಲೆಗಳಿಲ್ಲ.", report_loading: "ವರದಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ…", report_history: "ಸ್ಟಾಕ್ ಚಲನೆಯ ಇತಿಹಾಸ", report_history_subtitle: "ಇತ್ತೀಚಿನ ಸ್ಟಾಕ್ ಘಟನೆಗಳು ಮತ್ತು ಬದಲಾವಣೆಗೆ ಮುಂಚೆ ಹಾಗೂ ನಂತರದ ಪ್ರಮಾಣ.", report_no_history: "ಇನ್ನೂ ಸ್ಟಾಕ್ ಚಲನೆ ದಾಖಲಿಸಿಲ್ಲ.", report_when: "ಸಮಯ", report_product: "ಉತ್ಪನ್ನ", report_category: "ವರ್ಗ", report_units: "ಘಟಕಗಳು", report_stock: "ಸ್ಟಾಕ್", report_sales: "ಮಾರಾಟ", report_type: "ಪ್ರಕಾರ", report_change: "ಬದಲಾವಣೆ", report_before: "ಮೊದಲು", report_after: "ನಂತರ", report_reference: "ಉಲ್ಲೇಖ",
+    pos_mobile: "ಮೊಬೈಲ್", pos_phone_hint: "10 ಅಂಕಿಯ ಫೋನ್ (ಸ್ವಯಂ ಹುಡುಕಾಟ)", pos_phone_title: "6, 7, 8 ಅಥವಾ 9ರಿಂದ ಆರಂಭವಾಗುವ 10 ಅಂಕಿಯ ಭಾರತೀಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ", pos_customer: "ಗ್ರಾಹಕರು", pos_customer_name: "ಗ್ರಾಹಕರ ಹೆಸರು", pos_redeem: "ಪಾಯಿಂಟ್ ಬಳಸಿ", pos_points: "ಪಾಯಿಂಟ್‌ಗಳು", pos_points_aria: "ಬಳಸಬಹುದಾದ ಲಾಯಲ್ಟಿ ಪಾಯಿಂಟ್‌ಗಳು, ಗರಿಷ್ಠ {count}", pos_cart_empty: "ಕಾರ್ಟ್‌ನಲ್ಲಿ ಯಾವುದೇ ವಸ್ತುಗಳಿಲ್ಲ.",
+    chat_prompt_top: "ನನ್ನ ಹೆಚ್ಚು ಮಾರಾಟವಾಗುವ ಉತ್ಪನ್ನಗಳು ಯಾವುವು ಮತ್ತು ಏಕೆ?", chat_prompt_restock: "ಯಾವ ವಸ್ತುಗಳಿಗೆ ತುರ್ತಾಗಿ ಮರುಸ್ಟಾಕ್ ಬೇಕು?", chat_prompt_gst: "ಭಾರತದಲ್ಲಿ ಪ್ಯಾಕ್ ಮಾಡಿದ ತಿಂಡಿಗಳಿಗೆ ಸಾಮಾನ್ಯ GST ದರ ಎಷ್ಟು?", chat_prompt_bundles: "ಮಾರಾಟ ಹೆಚ್ಚಿಸಲು 3 ವಾರಾಂತ್ಯದ ಬಂಡಲ್ ಆಫರ್ ಸೂಚಿಸಿ", chat_reviewing: "ನಿಮ್ಮ ಅಂಗಡಿಯ ಮಾಹಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ", chat_listen: "ಆಲಿಸಿ ({language})", chat_remove: "ತೆಗೆದುಹಾಕಿ", chat_captured_photo: "ತೆಗೆದ ಫೋಟೋ", chat_photo_ready: "ಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ", chat_ai_unavailable: "AI ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", chat_ai_error: "AI ಸಹಾಯಕ ಈಗ ಉತ್ತರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+  },
+  gu: {
+    report_back: "વસ્તુઓ પર પાછા જાઓ", report_title: "ઇન્વેન્ટરી અહેવાલો", report_subtitle: "પૂર્ણ થયેલા ઓર્ડરના વેચાણ અને સ્ટોક હિલચાલનો સારાંશ.", report_period: "સમયગાળો", report_days: "{days} દિવસ",
+    report_category_sales: "વર્ગ મુજબ વેચાણ", report_units_sold: "{count} એકમો વેચાયા", report_no_category_sales: "પસંદ કરેલા સમયગાળામાં વર્ગનું વેચાણ મળ્યું નથી.", report_fast: "ઝડપથી વેચાતી વસ્તુઓ", report_fast_subtitle: "નોંધાયેલા વેચાણના ટોચના ઉત્પાદનો", report_slow: "ધીમે વેચાતી વસ્તુઓ", report_slow_subtitle: "ઓછા એકમોથી ક્રમમાં ગોઠવેલા વેચાયેલા ઉત્પાદનો", report_dead: "ન વેચાયેલો સ્ટોક", report_dead_subtitle: "આ સમયગાળામાં વેચાણ વગર હાલ સ્ટોકમાં રહેલા ઉત્પાદનો.",
+    report_no_records: "આ સમયગાળા માટે મેળ ખાતો રેકોર્ડ નથી.", report_loading: "અહેવાલ લોડ થઈ રહ્યો છે…", report_history: "સ્ટોક હિલચાલનો ઇતિહાસ", report_history_subtitle: "તાજેતરની સ્ટોક ઘટનાઓ અને ફેરફાર પહેલાં તથા પછીનો જથ્થો.", report_no_history: "હજુ સુધી સ્ટોક હિલચાલ નોંધાઈ નથી.", report_when: "સમય", report_product: "ઉત્પાદન", report_category: "વર્ગ", report_units: "એકમો", report_stock: "સ્ટોક", report_sales: "વેચાણ", report_type: "પ્રકાર", report_change: "ફેરફાર", report_before: "પહેલાં", report_after: "પછી", report_reference: "સંદર્ભ",
+    pos_mobile: "મોબાઇલ", pos_phone_hint: "10 અંકનો ફોન (આપમેળે શોધ)", pos_phone_title: "6, 7, 8 અથવા 9થી શરૂ થતો 10 અંકનો ભારતીય મોબાઇલ નંબર દાખલ કરો", pos_customer: "ગ્રાહક", pos_customer_name: "ગ્રાહકનું નામ", pos_redeem: "રીડીમ કરો", pos_points: "પોઇન્ટ્સ", pos_points_aria: "રીડીમ કરવા માટેના લોયલ્ટી પોઇન્ટ્સ, વધુમાં વધુ {count}", pos_cart_empty: "કાર્ટમાં કોઈ વસ્તુ નથી.",
+    chat_prompt_top: "મારા સૌથી વધુ વેચાતા ઉત્પાદનો કયા છે અને શા માટે?", chat_prompt_restock: "કઈ વસ્તુઓનો સ્ટોક તાત્કાલિક ભરવો જોઈએ?", chat_prompt_gst: "ભારતમાં પેકેજ્ડ નાસ્તા પર સામાન્ય GST દર શું છે?", chat_prompt_bundles: "વેચાણ વધારવા માટે 3 વીકએન્ડ બંડલ ઑફર સૂચવો", chat_reviewing: "તમારી દુકાનનો ડેટા તપાસી રહ્યા છીએ", chat_listen: "સાંભળો ({language})", chat_remove: "દૂર કરો", chat_captured_photo: "લીધેલો ફોટો", chat_photo_ready: "મોકલવા માટે તૈયાર", chat_ai_unavailable: "AI સેવા ઉપલબ્ધ નથી. ઇન્ટરનેટ કનેક્શન તપાસીને ફરી પ્રયાસ કરો.", chat_ai_error: "AI સહાયક અત્યારે જવાબ આપી શક્યો નથી. ફરી પ્રયાસ કરો."
+  }
+};
+
+const COMPLETION_TRANSLATIONS = {
+  en: { nav_inventory_reports: "Inventory Reports", nav_toggle: "Toggle navigation", language_aria: "Language", cashier_add_title: "Add cashier account", cashier_name: "Cashier name", cashier_email: "Cashier email", cashier_password: "Temporary password", cashier_password_hint: "The cashier signs in with this email and password.", cashier_show_password: "Show password", cashier_create: "Create cashier", cashier_creating: "Creating cashier...", cashier_created: "Cashier account created and access granted", cashier_create_error: "Could not create cashier account" },
+  hi: { nav_inventory_reports: "इन्वेंटरी रिपोर्ट", nav_toggle: "नेविगेशन बदलें", language_aria: "भाषा", cashier_add_title: "कैशियर खाता जोड़ें", cashier_name: "कैशियर का नाम", cashier_email: "कैशियर का ईमेल", cashier_password: "अस्थायी पासवर्ड", cashier_password_hint: "कैशियर इसी ईमेल और पासवर्ड से साइन इन करेगा।", cashier_show_password: "पासवर्ड दिखाएँ", cashier_create: "कैशियर खाता बनाएँ", cashier_creating: "कैशियर खाता बन रहा है...", cashier_created: "कैशियर खाता बन गया और पहुँच दे दी गई", cashier_create_error: "कैशियर खाता नहीं बन सका" },
+  mr: { nav_inventory_reports: "इन्व्हेंटरी अहवाल", nav_toggle: "नेव्हिगेशन बदला", language_aria: "भाषा", cashier_add_title: "कॅशियर खाते जोडा", cashier_name: "कॅशियरचे नाव", cashier_email: "कॅशियरचा ईमेल", cashier_password: "तात्पुरता पासवर्ड", cashier_password_hint: "कॅशियर या ईमेल आणि पासवर्डने साइन इन करेल.", cashier_show_password: "पासवर्ड दाखवा", cashier_create: "कॅशियर खाते तयार करा", cashier_creating: "कॅशियर खाते तयार होत आहे...", cashier_created: "कॅशियर खाते तयार झाले आणि प्रवेश दिला", cashier_create_error: "कॅशियर खाते तयार करता आले नाही" },
+  ta: {
+    nav_inventory_reports: "சரக்கு அறிக்கைகள்", nav_toggle: "வழிசெலுத்தலை மாற்று", language_aria: "மொழி", cashier_add_title: "காசாளர் கணக்கைச் சேர்க்கவும்", cashier_name: "காசாளர் பெயர்", cashier_email: "காசாளர் மின்னஞ்சல்", cashier_password: "தற்காலிக கடவுச்சொல்", cashier_password_hint: "இந்த மின்னஞ்சல் மற்றும் கடவுச்சொல்லைப் பயன்படுத்தி காசாளர் உள்நுழையலாம்.", cashier_show_password: "கடவுச்சொல்லைக் காட்டு", cashier_create: "காசாளர் கணக்கை உருவாக்கு", cashier_creating: "காசாளர் கணக்கு உருவாக்கப்படுகிறது...", cashier_created: "காசாளர் கணக்கு உருவாக்கப்பட்டு அணுகல் வழங்கப்பட்டது", cashier_create_error: "காசாளர் கணக்கை உருவாக்க முடியவில்லை",
+    chat_placeholder: "உங்கள் மொழியில் கடை, GST அல்லது பொருட்கள் பற்றி கேளுங்கள்...",
+    chat_welcome: "விற்பனை, இருப்பு, GST அல்லது பொருட்கள் பற்றி உரை, குரல் அல்லது படமாக கேளுங்கள்.",
+    dash_ai_restock: "AI இருப்புத் திட்டம்", dash_low_stock_title: "குறைந்த இருப்பு மற்றும் மீள்நிரப்பு ஆலோசனை",
+    dash_payment_split: "கடந்த 30 நாள் கட்டணப் பகிர்வு மற்றும் அதிகம் விற்பனையானவை", dash_recent_orders: "சமீபத்திய ஆர்டர்கள்",
+    dash_sales_7d: "கடந்த 7 நாள் விற்பனை (₹)", dash_sales_monthly: "மாதாந்திர விற்பனை", dash_sales_yearly: "ஆண்டு விற்பனை (₹)",
+    dash_subtitle: "சில்லறை விற்பனை மற்றும் கடை விவரங்கள்", dash_top_selling: "அதிகம் விற்பனையான பொருட்கள்",
+    login_password: "கடவுச்சொல்", login_signin: "உள்நுழை", settings_qr_preview: "கடை UPI QR முன்னோட்டம்",
+  },
+  te: {
+    nav_inventory_reports: "నిల్వ నివేదికలు", nav_toggle: "నావిగేషన్ మార్చండి", language_aria: "భాష", cashier_add_title: "క్యాషియర్ ఖాతాను జోడించండి", cashier_name: "క్యాషియర్ పేరు", cashier_email: "క్యాషియర్ ఇమెయిల్", cashier_password: "తాత్కాలిక పాస్‌వర్డ్", cashier_password_hint: "క్యాషియర్ ఈ ఇమెయిల్ మరియు పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయాలి.", cashier_show_password: "పాస్‌వర్డ్ చూపించు", cashier_create: "క్యాషియర్ ఖాతాను సృష్టించండి", cashier_creating: "క్యాషియర్ ఖాతా సృష్టిస్తోంది...", cashier_created: "క్యాషియర్ ఖాతా సృష్టించి యాక్సెస్ ఇచ్చాం", cashier_create_error: "క్యాషియర్ ఖాతాను సృష్టించలేకపోయాం",
+    chat_placeholder: "మీ భాషలో దుకాణం, GST లేదా వస్తువుల గురించి అడగండి...",
+    chat_welcome: "అమ్మకాలు, నిల్వ, GST లేదా వస్తువుల గురించి టెక్స్ట్, వాయిస్ లేదా ఫోటోతో అడగండి.",
+    dash_ai_restock: "AI మళ్లీ నిల్వ ప్రణాళిక", dash_low_stock_title: "తక్కువ నిల్వ మరియు తిరిగి నింపే సూచన",
+    dash_payment_split: "గత 30 రోజుల చెల్లింపు విభజన మరియు ఎక్కువగా అమ్ముడైనవి", dash_recent_orders: "ఇటీవలి ఆర్డర్లు",
+    dash_sales_7d: "గత 7 రోజుల అమ్మకాలు (₹)", dash_sales_monthly: "నెలవారీ అమ్మకాలు", dash_sales_yearly: "వార్షిక అమ్మకాల వివరాలు (₹)",
+    dash_subtitle: "స్మార్ట్ రిటైల్ POS మరియు దుకాణ సమాచారం", dash_top_selling: "ఎక్కువగా అమ్ముడైన వస్తువులు",
+    login_password: "పాస్‌వర్డ్", login_signin: "సైన్ ఇన్", settings_qr_preview: "దుకాణ UPI QR ప్రివ్యూ",
+  },
+  bn: {
+    nav_inventory_reports: "মজুতের প্রতিবেদন", nav_toggle: "নেভিগেশন টগল করুন", language_aria: "ভাষা", cashier_add_title: "ক্যাশিয়ার অ্যাকাউন্ট যোগ করুন", cashier_name: "ক্যাশিয়ারের নাম", cashier_email: "ক্যাশিয়ারের ইমেল", cashier_password: "অস্থায়ী পাসওয়ার্ড", cashier_password_hint: "ক্যাশিয়ার এই ইমেল ও পাসওয়ার্ড দিয়ে সাইন ইন করবেন।", cashier_show_password: "পাসওয়ার্ড দেখান", cashier_create: "ক্যাশিয়ার অ্যাকাউন্ট তৈরি করুন", cashier_creating: "ক্যাশিয়ার অ্যাকাউন্ট তৈরি হচ্ছে...", cashier_created: "ক্যাশিয়ার অ্যাকাউন্ট তৈরি হয়েছে এবং অ্যাক্সেস দেওয়া হয়েছে", cashier_create_error: "ক্যাশিয়ার অ্যাকাউন্ট তৈরি করা যায়নি",
+    chat_placeholder: "আপনার ভাষায় দোকান, GST বা পণ্য সম্পর্কে জিজ্ঞাসা করুন...",
+    chat_welcome: "বিক্রি, মজুত, GST বা পণ্য সম্পর্কে লেখা, কণ্ঠস্বর বা ছবি দিয়ে জিজ্ঞাসা করুন।",
+    dash_ai_restock: "AI পুনরায় মজুত পরিকল্পনা", dash_low_stock_title: "কম মজুত ও পুনরায় মজুতের পরামর্শ",
+    dash_payment_split: "গত ৩০ দিনের পেমেন্ট বিভাজন ও সর্বাধিক বিক্রিত পণ্য", dash_recent_orders: "সাম্প্রতিক অর্ডার",
+    dash_sales_7d: "গত ৭ দিনের বিক্রি (₹)", dash_sales_monthly: "মাসিক বিক্রি", dash_sales_yearly: "বার্ষিক বিক্রির বিবরণ (₹)",
+    dash_subtitle: "স্মার্ট রিটেল POS ও দোকানের তথ্য", dash_top_selling: "সর্বাধিক বিক্রিত পণ্য",
+    login_password: "পাসওয়ার্ড", login_signin: "সাইন ইন", settings_qr_preview: "দোকানের UPI QR প্রিভিউ",
+  },
+  kn: {
+    nav_inventory_reports: "ದಾಸ್ತಾನು ವರದಿಗಳು", nav_toggle: "ನ್ಯಾವಿಗೇಶನ್ ಬದಲಿಸಿ", language_aria: "ಭಾಷೆ", cashier_add_title: "ಕ್ಯಾಶಿಯರ್ ಖಾತೆ ಸೇರಿಸಿ", cashier_name: "ಕ್ಯಾಶಿಯರ್ ಹೆಸರು", cashier_email: "ಕ್ಯಾಶಿಯರ್ ಇಮೇಲ್", cashier_password: "ತಾತ್ಕಾಲಿಕ ಪಾಸ್‌ವರ್ಡ್", cashier_password_hint: "ಕ್ಯಾಶಿಯರ್ ಈ ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ ಸೈನ್ ಇನ್ ಮಾಡುತ್ತಾರೆ.", cashier_show_password: "ಪಾಸ್‌ವರ್ಡ್ ತೋರಿಸಿ", cashier_create: "ಕ್ಯಾಶಿಯರ್ ಖಾತೆ ರಚಿಸಿ", cashier_creating: "ಕ್ಯಾಶಿಯರ್ ಖಾತೆ ರಚಿಸಲಾಗುತ್ತಿದೆ...", cashier_created: "ಕ್ಯಾಶಿಯರ್ ಖಾತೆ ರಚಿಸಿ ಪ್ರವೇಶ ನೀಡಲಾಗಿದೆ", cashier_create_error: "ಕ್ಯಾಶಿಯರ್ ಖಾತೆ ರಚಿಸಲಾಗಲಿಲ್ಲ",
+    chat_placeholder: "ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಅಂಗಡಿ, GST ಅಥವಾ ಉತ್ಪನ್ನಗಳ ಬಗ್ಗೆ ಕೇಳಿ...",
+    chat_welcome: "ಮಾರಾಟ, ದಾಸ್ತಾನು, GST ಅಥವಾ ಉತ್ಪನ್ನಗಳ ಬಗ್ಗೆ ಪಠ್ಯ, ಧ್ವನಿ ಅಥವಾ ಫೋಟೋ ಮೂಲಕ ಕೇಳಿ.",
+    dash_ai_restock: "AI ಮರುದಾಸ್ತಾನು ಯೋಜನೆ", dash_low_stock_title: "ಕಡಿಮೆ ದಾಸ್ತಾನು ಮತ್ತು ಮರುಪೂರೈಕೆ ಸಲಹೆ",
+    dash_payment_split: "ಕಳೆದ 30 ದಿನಗಳ ಪಾವತಿ ವಿಭಾಗ ಮತ್ತು ಹೆಚ್ಚು ಮಾರಾಟವಾದವು", dash_recent_orders: "ಇತ್ತೀಚಿನ ಆರ್ಡರ್‌ಗಳು",
+    dash_sales_7d: "ಕಳೆದ 7 ದಿನಗಳ ಮಾರಾಟ (₹)", dash_sales_monthly: "ತಿಂಗಳ ಮಾರಾಟ", dash_sales_yearly: "ವಾರ್ಷಿಕ ಮಾರಾಟದ ವಿವರ (₹)",
+    dash_subtitle: "ಸ್ಮಾರ್ಟ್ ರಿಟೇಲ್ POS ಮತ್ತು ಅಂಗಡಿ ಮಾಹಿತಿ", dash_top_selling: "ಹೆಚ್ಚು ಮಾರಾಟವಾದ ಉತ್ಪನ್ನಗಳು",
+    login_password: "ಪಾಸ್‌ವರ್ಡ್", login_signin: "ಸೈನ್ ಇನ್", settings_qr_preview: "ಅಂಗಡಿಯ UPI QR ಪೂರ್ವವೀಕ್ಷಣೆ",
+  },
+  gu: {
+    nav_inventory_reports: "સ્ટોક અહેવાલો", nav_toggle: "નેવિગેશન બદલો", language_aria: "ભાષા", cashier_add_title: "કેશિયર ખાતું ઉમેરો", cashier_name: "કેશિયરનું નામ", cashier_email: "કેશિયર ઇમેઇલ", cashier_password: "અસ્થાયી પાસવર્ડ", cashier_password_hint: "કેશિયર આ ઇમેઇલ અને પાસવર્ડથી સાઇન ઇન કરશે.", cashier_show_password: "પાસવર્ડ બતાવો", cashier_create: "કેશિયર ખાતું બનાવો", cashier_creating: "કેશિયર ખાતું બની રહ્યું છે...", cashier_created: "કેશિયર ખાતું બન્યું અને ઍક્સેસ અપાઈ", cashier_create_error: "કેશિયર ખાતું બનાવી શકાયું નથી",
+    chat_placeholder: "તમારી ભાષામાં દુકાન, GST અથવા વસ્તુઓ વિશે પૂછો...",
+    chat_welcome: "વેચાણ, સ્ટોક, GST અથવા વસ્તુઓ વિશે લખાણ, અવાજ અથવા ફોટાથી પૂછો.",
+    dash_ai_restock: "AI ફરીથી સ્ટોક યોજના", dash_low_stock_title: "ઓછો સ્ટોક અને ફરીથી ભરવાની સલાહ",
+    dash_payment_split: "છેલ્લા 30 દિવસની ચુકવણી વહેંચણી અને સૌથી વધુ વેચાતી વસ્તુઓ", dash_recent_orders: "તાજેતરના ઓર્ડર",
+    dash_sales_7d: "છેલ્લા 7 દિવસનું વેચાણ (₹)", dash_sales_monthly: "માસિક વેચાણ", dash_sales_yearly: "વાર્ષિક વેચાણની વિગતો (₹)",
+    dash_subtitle: "સ્માર્ટ રિટેલ POS અને દુકાનની માહિતી", dash_top_selling: "સૌથી વધુ વેચાતી વસ્તુઓ",
+    login_password: "પાસવર્ડ", login_signin: "સાઇન ઇન", settings_qr_preview: "દુકાનના UPI QRનું પૂર્વાવલોકન",
   },
 };
 
@@ -294,4 +479,9 @@ export const getLanguageMeta = (code) =>
   LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
 
 export const translate = (code, key) =>
-  (DICT[code] && DICT[code][key]) || DICT.en[key] || key;
+  (FEATURE_TRANSLATIONS[code] && FEATURE_TRANSLATIONS[code][key]) ||
+  (COMPLETION_TRANSLATIONS[code] && COMPLETION_TRANSLATIONS[code][key]) ||
+  (COMMON_LABELS[code] && COMMON_LABELS[code][key]) ||
+  (AUTH_AND_ROLES[code] && AUTH_AND_ROLES[code][key]) ||
+  (DICT[code] && DICT[code][key]) ||
+  (AUTH_AND_ROLES.en[key] || DICT.en[key] || key);

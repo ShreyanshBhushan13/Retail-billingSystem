@@ -2,15 +2,165 @@ import { useContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { AppContext } from "../../context/AppContext";
 import { sendMultimodalChat } from "../../service/AiService";
+import "./AiChatbot.css";
 
-const SUGGESTED_PROMPTS = [
-  "What are my top selling products and why?",
-  "Which items need urgent restocking?",
-  "What is standard GST slab on packaged snacks in India?",
-  "Suggest 3 weekend bundle offers to boost store revenue",
-];
+const SUGGESTED_PROMPT_KEYS = ["chat_prompt_top", "chat_prompt_restock", "chat_prompt_gst", "chat_prompt_bundles"];
 
-const AiChatbot = ({ aiConfigured = true, compact = false }) => {
+const renderInlineMarkdown = (text) =>
+  text.split(/(\*\*.+?\*\*|`.+?`)/g).filter(Boolean).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+
+const AssistantAnswer = ({ text }) => {
+  const blocks = [];
+  let paragraph = [];
+  let list = null;
+  const flushParagraph = () => {
+    if (paragraph.length) blocks.push({ type: "paragraph", lines: paragraph });
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (list) blocks.push(list);
+    list = null;
+  };
+
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+    const heading = line.match(/^#{1,3}\s+(.+)$/) || line.match(/^\*\*(.+)\*\*$/);
+    const unordered = line.match(/^[-*•]\s+(.+)$/);
+    const ordered = line.match(/^\d+[.)]\s+(.+)$/);
+    if (heading) {
+      flushParagraph();
+      flushList();
+      blocks.push({ type: "heading", text: heading[1].replace(/\*\*/g, "") });
+    } else if (unordered || ordered) {
+      flushParagraph();
+      const type = ordered ? "ordered" : "unordered";
+      if (!list || list.type !== type) {
+        flushList();
+        list = { type, items: [] };
+      }
+      list.items.push((unordered || ordered)[1]);
+    } else {
+      flushList();
+      paragraph.push(line);
+    }
+  }
+  flushParagraph();
+  flushList();
+
+  return (
+    <div className="ai-answer-content">
+      {blocks.map((block, index) => {
+        if (block.type === "heading") {
+          return <h6 key={index}>{renderInlineMarkdown(block.text)}</h6>;
+        }
+        if (block.type === "ordered" || block.type === "unordered") {
+          const ListTag = block.type === "ordered" ? "ol" : "ul";
+          return <ListTag key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(item)}</li>)}</ListTag>;
+        }
+        return <p key={index}>{renderInlineMarkdown(block.lines.join(" "))}</p>;
+      })}
+    </div>
+  );
+};
+
+const formatForSpeech = (rawText) => {
+  if (!rawText) return "";
+  let text = String(rawText)
+    // Strip markdown links [label](url) -> label
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    // Strip code blocks and inline backticks
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    // Strip markdown headings, bold/italic markers, blockquotes, and bullet symbols
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/[*_~]+/g, "")
+    .replace(/^\s*[-*•]+\s+/gm, "")
+    .replace(/[•|]/g, ". ")
+    .replace(/[—–]/g, ", ")
+    // Remove numeric grouping commas (e.g. ₹10,58,527.20 -> 1058527.20 rupees) so TTS never says "comma"
+    .replace(/₹\s*([0-9][0-9,]*\.?[0-9]*)/g, (_, num) => `${num.replace(/,/g, "")} rupees`)
+    .replace(/(\d),(?=\d)/g, "$1")
+    // Prevent standalone trailing punctuation from being spoken literally
+    .replace(/\s*[,;]+\s*/g, ", ")
+    .replace(/\r?\n+/g, ". ")
+    .replace(/\.{2,}/g, ".")
+    .replace(/\s*,\s*\./g, ".")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  // Remove commas at start/end of clauses where some engines read "comma"
+  text = text.replace(/,\s*$/g, "").replace(/^\s*,\s*/g, "");
+  return text;
+};
+
+const splitSpeechChunks = (cleanText, maxLen = 175) => {
+  if (!cleanText) return [];
+  const sentences = cleanText
+    .split(/(?<=[.!?।])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const chunks = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= maxLen) {
+      chunks.push(sentence);
+      continue;
+    }
+    const parts = sentence.split(/,\s*/);
+    let current = "";
+    for (const part of parts) {
+      const candidate = current ? `${current} ${part}` : part;
+      if (candidate.length <= maxLen) {
+        current = candidate;
+      } else {
+        if (current) chunks.push(current);
+        if (part.length <= maxLen) {
+          current = part;
+        } else {
+          for (let i = 0; i < part.length; i += maxLen) {
+            chunks.push(part.slice(i, i + maxLen));
+          }
+          current = "";
+        }
+      }
+    }
+    if (current) chunks.push(current);
+  }
+  return chunks;
+};
+
+const pickVoiceForLocale = (locale) => {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  const target = (locale || "en-IN").toLowerCase();
+  const base = target.split("-")[0];
+  const score = (v) => {
+    const lang = (v.lang || "").toLowerCase();
+    const name = (v.name || "").toLowerCase();
+    let s = 0;
+    if (lang === target) s += 50;
+    else if (lang.startsWith(base)) s += 25;
+    if (name.includes("natural") || name.includes("google") || name.includes("online")) s += 12;
+    if (v.localService) s += 3;
+    return s;
+  };
+  const ranked = [...voices].sort((a, b) => score(b) - score(a));
+  return score(ranked[0]) > 0 ? ranked[0] : null;
+};
+
+const AiChatbot = ({ compact = false }) => {
   const { language, languageMeta, t } = useContext(AppContext);
   const [messages, setMessages] = useState([
     {
@@ -23,18 +173,38 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
   const [attachedFile, setAttachedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [sending, setSending] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(true);
 
   // Voice recognition & speech synthesis
   const [listening, setListening] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingMsgIdx, setSpeakingMsgIdx] = useState(null);
+  const [liveTranscript, setLiveTranscript] = useState("");
   const recognitionRef = useRef(null);
+  const speechSessionRef = useRef(0);
+  const mountedRef = useRef(true);
+  const handleSendRef = useRef(null);
+  const voiceModeRef = useRef(false);
 
   // Live Camera modal state
   const [cameraOpen, setCameraOpen] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const fileInputRef = useRef(null);
-  const chatEndRef = useRef(null);
+  const chatThreadRef = useRef(null);
+
+  const stopSpeech = () => {
+    speechSessionRef.current += 1;
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (mountedRef.current) {
+      setIsSpeaking(false);
+      setSpeakingMsgIdx(null);
+    }
+  };
 
   useEffect(() => {
     setMessages((prev) =>
@@ -43,17 +213,34 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
   }, [language, t]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    voiceModeRef.current = voiceMode;
+  }, [voiceMode]);
 
   useEffect(() => {
+    if (messages.length <= 1 || !chatThreadRef.current) return;
+    chatThreadRef.current.scrollTop = chatThreadRef.current.scrollHeight;
+  }, [messages.length, sending, isSpeaking, liveTranscript]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const handlePageHide = () => {
+      speechSessionRef.current += 1;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
+      mountedRef.current = false;
+      window.removeEventListener("pagehide", handlePageHide);
+      speechSessionRef.current += 1;
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current.getTracks().forEach((tr) => tr.stop());
       }
       if (recognitionRef.current) {
         try {
-          recognitionRef.current.stop();
+          recognitionRef.current.abort();
         } catch {
           // ignore
         }
@@ -131,47 +318,129 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
     setPreviewUrl("");
   };
 
-  const toggleVoiceInput = () => {
+  const speakText = (text, msgIdx = null) => {
+    if (!("speechSynthesis" in window) || !text) return;
+    stopSpeech();
+    const cleaned = formatForSpeech(text);
+    const chunks = splitSpeechChunks(cleaned);
+    if (chunks.length === 0) return;
+
+    const session = speechSessionRef.current;
+    const locale = languageMeta?.speechLocale || "en-IN";
+    const voice = pickVoiceForLocale(locale);
+    setIsSpeaking(true);
+    setSpeakingMsgIdx(msgIdx);
+
+    const speakChunk = (chunkIdx) => {
+      if (!mountedRef.current || speechSessionRef.current !== session || chunkIdx >= chunks.length) {
+        if (mountedRef.current && speechSessionRef.current === session) {
+          setIsSpeaking(false);
+          setSpeakingMsgIdx(null);
+        }
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+      utter.lang = locale;
+      if (voice) utter.voice = voice;
+      utter.rate = 1.02;
+      utter.pitch = 1.0;
+      utter.onend = () => speakChunk(chunkIdx + 1);
+      utter.onerror = () => {
+        if (mountedRef.current && speechSessionRef.current === session) {
+          setIsSpeaking(false);
+          setSpeakingMsgIdx(null);
+        }
+      };
+      window.speechSynthesis.speak(utter);
+    };
+
+    speakChunk(0);
+  };
+
+  const startListening = (autoSend = false) => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       toast.error("Voice recognition is not supported in this browser (try Chrome or Edge)");
       return;
     }
+    stopSpeech();
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
       setListening(false);
+      setLiveTranscript("");
       return;
     }
     const recognition = new SpeechRec();
     recognition.lang = languageMeta?.speechLocale || "en-IN";
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
-    recognition.onstart = () => setListening(true);
+    let finalSpoken = "";
+    recognition.onstart = () => {
+      if (!mountedRef.current) return;
+      setListening(true);
+      setLiveTranscript("");
+    };
     recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || "";
-      if (transcript) {
-        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-        toast.success(`Voice captured (${languageMeta?.nativeLabel || "EN"})`);
+      if (!mountedRef.current) return;
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const chunk = event.results[i][0]?.transcript || "";
+        if (event.results[i].isFinal) {
+          finalSpoken = `${finalSpoken} ${chunk}`.trim();
+        } else {
+          interim += chunk;
+        }
       }
+      setLiveTranscript((finalSpoken || interim).trim());
     };
     recognition.onerror = (event) => {
+      if (!mountedRef.current) return;
       setListening(false);
-      toast.error(`Voice error: ${event.error}`);
+      setLiveTranscript("");
+      if (event.error !== "aborted" && event.error !== "no-speech") {
+        toast.error(`Voice error: ${event.error}`);
+      }
     };
-    recognition.onend = () => setListening(false);
+    recognition.onend = () => {
+      if (!mountedRef.current) return;
+      setListening(false);
+      const spoken = finalSpoken.trim();
+      setLiveTranscript("");
+      if (!spoken) return;
+      if (autoSend || voiceModeRef.current) {
+        handleSendRef.current?.(spoken, true);
+      } else {
+        setInput((prev) => (prev ? `${prev} ${spoken}` : spoken));
+      }
+    };
     recognitionRef.current = recognition;
     recognition.start();
   };
 
-  const speakText = (text) => {
-    if (!("speechSynthesis" in window) || !text) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text.slice(0, 500));
-    utter.lang = languageMeta?.speechLocale || "en-IN";
-    window.speechSynthesis.speak(utter);
+  const toggleVoiceInput = () => startListening(false);
+
+  const toggleVoiceMode = () => {
+    if (voiceMode) {
+      setVoiceMode(false);
+      setVoiceReplyEnabled(false);
+      stopSpeech();
+      if (listening && recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+    setVoiceMode(true);
+    setVoiceReplyEnabled(true);
+    startListening(true);
   };
 
-  const handleSend = async (customPrompt) => {
+  const handleSend = async (customPrompt, spokenTrigger = false) => {
+    if (sending) return;
+    stopSpeech();
     const text = (customPrompt ?? input).trim();
     const fileToSend = attachedFile;
     const imgPreview = previewUrl;
@@ -182,6 +451,7 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
       .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text}`)
       .join("\n");
 
+    const nextIdx = messages.length + 1;
     setMessages((prev) => [
       ...prev,
       {
@@ -193,6 +463,7 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
 
     if (!customPrompt) setInput("");
     clearAttachment();
+    if (compact) setShowSuggestions(false);
     setSending(true);
 
     try {
@@ -202,23 +473,37 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
         historyText,
         languageMeta?.aiName || "English"
       );
+      if (!mountedRef.current) return;
       const reply = res.data?.answer || "No response generated.";
       setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
-      if (voiceReplyEnabled) {
-        speakText(reply);
+      if (voiceReplyEnabled || voiceModeRef.current || spokenTrigger) {
+        speakText(reply, nextIdx);
       }
     } catch (error) {
-      const errMsg = error.response?.data?.message || "Failed to reach Gemini AI";
+      if (!mountedRef.current) return;
+      const serverMsg = error.response?.data?.message;
+      const errMsg = serverMsg || (!error.response || error.response?.status === 503 ? t("chat_ai_unavailable") : t("chat_ai_error"));
       toast.error(errMsg);
-      setMessages((prev) => [...prev, { role: "assistant", text: `Error: ${errMsg}` }]);
+      setMessages((prev) => [...prev, { role: "assistant", text: errMsg, isError: true }]);
     } finally {
-      setSending(false);
+      if (mountedRef.current) setSending(false);
     }
   };
 
+  useEffect(() => {
+    handleSendRef.current = handleSend;
+  });
+
   return (
-    <div className="panel-card border border-info border-opacity-25 d-flex flex-column">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div
+      className={
+        compact
+          ? "d-flex flex-column h-100 px-1 pt-1"
+          : "panel-card border border-info border-opacity-25 d-flex flex-column"
+      }
+      style={compact ? { minHeight: 0, overflow: "hidden" } : undefined}
+    >
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2" style={{ flexShrink: 0 }}>
         <h5 className="mb-0 text-white d-flex align-items-center gap-2">
           <i className="bi bi-robot text-warning"></i>
           <span>{t("chat_title")}</span>
@@ -227,65 +512,151 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
           <span className="badge bg-info text-dark">
             🌐 {languageMeta?.nativeLabel || "English"}
           </span>
+          {compact && messages.length > 1 && (
+            <button
+              type="button"
+              className="btn btn-sm py-0 px-2 btn-outline-secondary text-light"
+              onClick={() => setShowSuggestions((prev) => !prev)}
+              title="Toggle suggested questions"
+            >
+              <i className={`bi ${showSuggestions ? "bi-chevron-up" : "bi-lightbulb"} me-1`}></i>
+              {showSuggestions ? "Hide Ideas" : "Ideas"}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn btn-sm py-0 px-2 ${voiceMode ? "btn-warning text-dark fw-semibold" : "btn-outline-info text-info"}`}
+            onClick={toggleVoiceMode}
+            title="Hands-free Voice Assistant"
+          >
+            <i className="bi bi-soundwave me-1"></i>
+            {voiceMode ? "Voice On" : "Voice Mode"}
+          </button>
           <button
             type="button"
             className={`btn btn-sm py-0 px-2 ${voiceReplyEnabled ? "btn-info text-dark" : "btn-outline-secondary text-light"}`}
             onClick={() => {
               const next = !voiceReplyEnabled;
               setVoiceReplyEnabled(next);
-              if (!next && "speechSynthesis" in window) window.speechSynthesis.cancel();
+              if (!next) stopSpeech();
             }}
-            title="Toggle spoken AI answers"
+            title="Auto-speak AI replies"
           >
             <i className={`bi ${voiceReplyEnabled ? "bi-volume-up-fill" : "bi-volume-mute"}`}></i>
           </button>
-          <span
-            className={`badge ${aiConfigured ? "bg-success" : "bg-secondary"}`}
-            title={aiConfigured ? "An AI key is set on the server" : "AI setup is needed on the server"}
-          >
-            {aiConfigured ? "AI key set" : "Setup needed"}
-          </span>
         </div>
       </div>
 
-      {/* Quick Prompts */}
-      <div className="d-flex flex-wrap gap-1 mb-2">
-        {SUGGESTED_PROMPTS.map((q) => (
+      {/* ChatGPT-style Live Voice Assistant Stage */}
+      {(voiceMode || listening || isSpeaking) && (
+        <div className={`ai-voice-stage mb-2 ${isSpeaking ? "speaking" : ""}`}>
           <button
-            key={q}
             type="button"
-            className="btn btn-outline-light btn-sm py-0 px-2"
-            style={{ fontSize: "0.73rem" }}
-            onClick={() => handleSend(q)}
-            disabled={sending}
+            className={`ai-voice-orb ${listening ? "listening" : isSpeaking ? "speaking" : ""}`}
+            onClick={() => {
+              if (isSpeaking) stopSpeech();
+              else startListening(true);
+            }}
+            title={isSpeaking ? "Stop speaking" : listening ? "Stop listening" : "Tap to speak"}
           >
-            {q}
+            <i className={`bi ${isSpeaking ? "bi-stop-fill" : listening ? "bi-mic-fill" : "bi-soundwave"}`}></i>
           </button>
-        ))}
-      </div>
+          <div className="flex-grow-1" style={{ minWidth: 0 }}>
+            <div className="d-flex align-items-center gap-2 small fw-semibold text-white">
+              <span>
+                {listening
+                  ? `Listening (${languageMeta?.nativeLabel || "English"})...`
+                  : sending
+                  ? "Thinking..."
+                  : isSpeaking
+                  ? "Speaking answer..."
+                  : "Voice Assistant ready"}
+              </span>
+              {(listening || isSpeaking) && (
+                <span className="ai-voice-bars text-warning" aria-hidden="true">
+                  <i /><i /><i /><i />
+                </span>
+              )}
+            </div>
+            <div className="small text-light text-opacity-75 text-truncate">
+              {liveTranscript
+                ? `"${liveTranscript}"`
+                : isSpeaking
+                ? "Tap Stop anytime to pause audio"
+                : listening
+                ? "Speak your question naturally"
+                : "Tap the circle to ask by voice"}
+            </div>
+          </div>
+          <div className="d-flex gap-1">
+            {isSpeaking && (
+              <button type="button" className="btn btn-outline-warning btn-sm py-0 px-2" onClick={stopSpeech}>
+                Stop
+              </button>
+            )}
+            {voiceMode && (
+              <button type="button" className="btn btn-outline-light btn-sm py-0 px-2" onClick={toggleVoiceMode}>
+                End
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Prompts */}
+      {(!compact || showSuggestions) && (
+        <div className={`ai-quick-prompts ${compact ? "compact" : ""} mb-2`} style={{ flexShrink: 0 }}>
+          {SUGGESTED_PROMPT_KEYS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="ai-prompt-chip"
+              onClick={() => handleSend(t(key))}
+              disabled={sending}
+            >
+              {t(key)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Chat Messages Thread */}
       <div
-        className="bg-dark border border-secondary rounded p-2 mb-2 flex-grow-1"
-        style={{
-          minHeight: compact ? "190px" : "220px",
-          maxHeight: compact ? "260px" : "300px",
-          overflowY: "auto",
-        }}
+        ref={chatThreadRef}
+        aria-busy={sending}
+        className="ai-chat-thread mb-2 flex-grow-1"
+        style={
+          compact
+            ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto" }
+            : { minHeight: "260px", maxHeight: "430px", overflowY: "auto" }
+        }
       >
         {messages.map((msg, idx) => (
           <div
             key={idx}
-            className={`d-flex mb-2 ${msg.role === "user" ? "justify-content-end" : "justify-content-start"}`}
+            className={`d-flex ${msg.role === "user" ? "justify-content-end" : "justify-content-start"}`}
           >
             <div
-              className={`rounded px-3 py-2 small ${
+              className={
                 msg.role === "user"
-                  ? "bg-primary text-white"
-                  : "bg-secondary bg-opacity-25 text-light border border-secondary"
-              }`}
-              style={{ maxWidth: "85%", whiteSpace: "pre-wrap" }}
+                  ? "ai-msg-user"
+                  : msg.isError
+                  ? "ai-msg-error"
+                  : "ai-msg-assistant"
+              }
             >
+              {msg.role === "assistant" && !msg.isError && (
+                <div className="ai-msg-badge">
+                  <i className="bi bi-stars"></i>
+                  <span>{t("chat_title")}</span>
+                </div>
+              )}
+              {msg.role === "assistant" && msg.isError && (
+                <div className="d-flex align-items-center gap-1 fw-semibold mb-1">
+                  <i className="bi bi-exclamation-circle-fill"></i>
+                  <span>Assistant unavailable</span>
+                </div>
+              )}
               {msg.image && (
                 <img
                   src={msg.image}
@@ -294,27 +665,46 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
                   style={{ maxHeight: "130px", maxWidth: "100%", objectFit: "cover" }}
                 />
               )}
-              <div>{msg.text}</div>
-              {msg.role === "assistant" && (
+              {msg.role === "assistant" && !msg.isError ? (
+                <AssistantAnswer text={msg.text} />
+              ) : (
+                <div className="ai-user-message">{msg.text}</div>
+              )}
+              {msg.role === "assistant" && !msg.isError && (
                 <button
                   type="button"
-                  className="btn btn-link btn-sm p-0 mt-1 text-info text-decoration-none"
-                  style={{ fontSize: "0.72rem" }}
-                  onClick={() => speakText(msg.text)}
+                  className="ai-listen-btn"
+                  onClick={() => {
+                    if (isSpeaking && speakingMsgIdx === idx) {
+                      stopSpeech();
+                    } else {
+                      speakText(msg.text, idx);
+                    }
+                  }}
                 >
-                  <i className="bi bi-volume-up me-1"></i>Listen ({languageMeta?.nativeLabel})
+                  {isSpeaking && speakingMsgIdx === idx ? (
+                    <>
+                      <span className="ai-voice-bars" aria-hidden="true"><i /><i /><i /></span>
+                      <span>Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-volume-up"></i>
+                      <span>{t("chat_listen").replace("{language}", languageMeta?.nativeLabel || "English")}</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
           </div>
         ))}
         {sending && (
-          <div className="small text-info ps-1">
-            <span className="spinner-border spinner-border-sm me-2"></span>
-            Gemini is replying in {languageMeta?.aiName || "English"}...
+          <div className="ai-thinking-bubble" role="status" aria-live="polite">
+            <span className="ai-thinking-icon"><i className="bi bi-stars" aria-hidden="true" /></span>
+            <span>{t("chat_reviewing")}</span>
+            <span className="ai-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
           </div>
         )}
-        <div ref={chatEndRef} />
       </div>
 
       {/* Pending image/camera attachment preview */}
@@ -322,16 +712,16 @@ const AiChatbot = ({ aiConfigured = true, compact = false }) => {
         <div className="d-flex align-items-center gap-2 bg-dark border border-warning rounded p-2 mb-2">
           <img src={previewUrl} alt="Preview" width={48} height={48} className="rounded object-fit-cover" />
           <div className="small text-warning flex-grow-1 text-truncate">
-            {attachedFile?.name || "Captured photo"} ready to send
+            {attachedFile?.name || t("chat_captured_photo")} {t("chat_photo_ready")}
           </div>
           <button type="button" className="btn btn-outline-danger btn-sm py-0" onClick={clearAttachment}>
-            Remove
+            {t("chat_remove")}
           </button>
         </div>
       )}
 
       {/* Input Controls: Text + Voice + Image + Camera */}
-      <div className="input-group input-group-sm">
+      <div className="input-group input-group-sm" style={{ flexShrink: 0 }}>
         <button
           type="button"
           className={`btn ${listening ? "btn-danger" : "btn-outline-light"}`}

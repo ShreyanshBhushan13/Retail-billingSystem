@@ -10,17 +10,71 @@ import { findItemBySku } from "../../service/ItemService";
 import { parseVoiceCart } from "../../service/AiService";
 import toast from "react-hot-toast";
 
+const normalizeCatalogPhrase = (value) => String(value || "")
+  .toLocaleLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, " ")
+  .trim()
+  .replace(/\s+/g, " ");
+
+const findExactCategory = (categories, phrase) => {
+  const normalizedPhrase = normalizeCatalogPhrase(phrase);
+  if (!normalizedPhrase) return null;
+  return categories.find((category) => normalizeCatalogPhrase(category.name) === normalizedPhrase) || null;
+};
+
+const matchVoiceTranscriptLocally = (catalog, transcript) => {
+  const segments = String(transcript || "").split(/[,;]|\b(?:and|then|also|plus)\b/i);
+  const lines = [];
+  const fillers = /\b(?:add|put|place|buy|get|need|want|please|in|to|the|a|an|cart|of|item|items|product|products|category|categories|qty|quantity|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/g;
+  const quantityWords = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+
+  for (const segment of segments) {
+    const normalizedSegment = normalizeCatalogPhrase(segment);
+    const phrase = normalizedSegment.replace(fillers, " ").replace(/\s+/g, " ").trim();
+    if (!phrase) continue;
+
+    const quantityNumber = normalizedSegment.match(/\b\d{1,3}\b/);
+    const quantityWord = normalizedSegment.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/);
+    const quantity = Math.max(1, Math.min(100, Number(quantityNumber?.[0]) || quantityWords[quantityWord?.[0]] || 1));
+    const ranked = catalog.map((item) => {
+      const name = normalizeCatalogPhrase(item.name);
+      const sku = normalizeCatalogPhrase(item.sku);
+      const category = normalizeCatalogPhrase(item.categoryName);
+      let score = 0;
+      if (phrase === name) score = 10000;
+      else if (phrase === sku) score = 9500;
+      else if (name && name.includes(phrase)) score = 8000 + phrase.length;
+      else if (sku && sku.includes(phrase)) score = 7000 + phrase.length;
+      else if (name && phrase.includes(name)) score = 6000 + name.length;
+      else if (category && category === phrase) score = 5000;
+      else if (category && category.includes(phrase)) score = 4000 + phrase.length;
+      return { item, score };
+    }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
+
+    if (!ranked.length || (ranked[1] && ranked[1].score === ranked[0].score)) continue;
+    const { item } = ranked[0];
+    lines.push({
+      itemId: item.itemId,
+      itemName: item.name,
+      quantity,
+      stockQuantity: item.stockQuantity,
+      matchStatus: "MATCHED",
+    });
+  }
+
+  return lines;
+};
+
 const Explore = () => {
   const { categories, itemsData, addToCart, addItemsToCart, parkedBills, resumeParkedBill, discardParkedBill, t, languageMeta } =
     useContext(AppContext);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [searchText, setSearchText] = useState("");
-  const [skuInput, setSkuInput] = useState("");
   const [categoryHeight, setCategoryHeight] = useState(215);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const leftColRef = useRef(null);
-  const skuRef = useRef(null);
   const voiceRecognitionRef = useRef(null);
+  const voiceStoppedByUserRef = useRef(false);
   const [voiceListening, setVoiceListening] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceDraft, setVoiceDraft] = useState([]);
@@ -30,46 +84,71 @@ const Explore = () => {
   const [loyaltyCustomer, setLoyaltyCustomer] = useState(null);
   const [redeemPoints, setRedeemPoints] = useState(0);
 
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key === "F2") {
-        e.preventDefault();
-        skuRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
   useEffect(() => () => voiceRecognitionRef.current?.stop(), []);
 
-  const startVoiceOrder = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      toast.error("Voice input is not supported in this browser. Use Chrome or enter a SKU.");
+  const stopVoiceOrder = () => {
+    voiceStoppedByUserRef.current = true;
+    try {
+      voiceRecognitionRef.current?.stop();
+    } catch {
+      // Recognition may already be closing.
+    }
+    voiceRecognitionRef.current = null;
+    setVoiceListening(false);
+  };
+
+  const toggleVoiceOrder = () => {
+    if (voiceListening) {
+      stopVoiceOrder();
       return;
     }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      toast.error("Voice input is not supported in this browser. Use Chrome or enter a SKU.", { id: "voice-status" });
+      return;
+    }
+    voiceStoppedByUserRef.current = false;
     const recognition = new SpeechRecognition();
     recognition.lang = languageMeta?.speechLocale || "en-IN";
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     recognition.onstart = () => setVoiceListening(true);
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setVoiceListening(false);
-      toast.error("Could not hear the order. Please try again.");
+      voiceRecognitionRef.current = null;
+      if (voiceStoppedByUserRef.current || event?.error === "aborted") return;
+      toast.error("Could not hear the order. Please try again.", { id: "voice-status" });
     };
-    recognition.onend = () => setVoiceListening(false);
+    recognition.onend = () => {
+      setVoiceListening(false);
+      voiceRecognitionRef.current = null;
+    };
     recognition.onresult = async (event) => {
+      if (voiceStoppedByUserRef.current) return;
       const transcript = event.results?.[0]?.[0]?.transcript?.trim();
       if (!transcript) return;
+      const categoryMatch = findExactCategory(categories, transcript);
+      if (categoryMatch) {
+        setSelectedCategory(categoryMatch.categoryId);
+        setSearchText("");
+        setVoiceDraft([]);
+        return;
+      }
+      const localMatches = matchVoiceTranscriptLocally(itemsData, transcript);
+      if (localMatches.length) {
+        setVoiceDraft(localMatches);
+        return;
+      }
       setVoiceLoading(true);
       try {
         const response = await parseVoiceCart(transcript, languageMeta?.aiName || "English");
+        if (voiceStoppedByUserRef.current) return;
         const lines = response.data?.lines || [];
-        setVoiceDraft(lines);
-        if (lines.length === 0) toast.error(`No catalog items matched: “${transcript}”`);
-      } catch (error) {
-        toast.error(error.response?.data?.message || "Could not interpret the spoken order");
+        setVoiceDraft(lines.length ? lines : [{ itemName: transcript, quantity: 1, itemId: "", matchStatus: "UNMATCHED" }]);
+      } catch {
+        if (!voiceStoppedByUserRef.current) {
+          setVoiceDraft([{ itemName: transcript, quantity: 1, itemId: "", matchStatus: "UNMATCHED" }]);
+        }
       } finally {
         setVoiceLoading(false);
       }
@@ -116,30 +195,57 @@ const Explore = () => {
     };
   }, [isDraggingSplit]);
 
-  const handleBarcodeScan = async (e) => {
+  const handleCatalogSearch = async (e) => {
     e.preventDefault();
-    const code = skuInput.trim();
-    if (!code) return;
+    const query = searchText.trim();
+    if (!query) return;
 
-    const localMatch = itemsData.find(
-      (i) => i.sku && i.sku.toLowerCase() === code.toLowerCase()
-    );
-    if (localMatch) {
-      if (addToCart(localMatch)) {
-        toast.success(`Scanned: ${localMatch.name}`);
-      }
-      setSkuInput("");
+    const categoryMatch = findExactCategory(categories, query);
+    if (categoryMatch) {
+      setSelectedCategory(categoryMatch.categoryId);
       return;
     }
 
-    try {
-      const res = await findItemBySku(code);
-      if (res.data && addToCart(res.data)) {
-        toast.success(`Scanned: ${res.data.name}`);
+    const normalizedQuery = query.toLocaleLowerCase();
+    const skuMatch = itemsData.find((item) => item.sku?.trim().toLocaleLowerCase() === normalizedQuery);
+    const exactNameMatches = itemsData.filter((item) => item.name.trim().toLocaleLowerCase() === normalizedQuery);
+    const matchingItem = skuMatch || (exactNameMatches.length === 1 ? exactNameMatches[0] : null);
+
+    if (matchingItem) {
+      if (addToCart(matchingItem)) {
+        toast.success(`Added: ${matchingItem.name}`);
+        setSearchText("");
+        setSelectedCategory("");
       }
-      setSkuInput("");
-    } catch {
-      toast.error(`No item found for SKU "${code}"`);
+      return;
+    }
+
+    if (exactNameMatches.length > 1) {
+      toast.error("More than one product has that name. Choose the correct one from the filtered results.");
+      return;
+    }
+
+    const alreadySearching = itemsData.some((item) =>
+      item.name.toLocaleLowerCase().includes(normalizedQuery)
+      || item.sku?.toLocaleLowerCase().includes(normalizedQuery)
+      || item.categoryName?.toLocaleLowerCase().includes(normalizedQuery)
+      || item.description?.toLocaleLowerCase().includes(normalizedQuery)
+    );
+    if (alreadySearching) return;
+
+    try {
+      const res = await findItemBySku(query);
+      if (res.data && addToCart(res.data)) {
+        toast.success(`Added: ${res.data.name}`);
+        setSearchText("");
+        setSelectedCategory("");
+      }
+    } catch (error) {
+      if (error.response?.status === 404) {
+        // Search results already show an empty state; avoid stacking a toast over the POS.
+      } else {
+        toast.error(error.response?.data?.message || "Could not search the catalog");
+      }
     }
   };
 
@@ -154,63 +260,55 @@ const Explore = () => {
   return (
     <div className="explore-container text-light">
       <div className="left-column" ref={leftColRef}>
-        {/* Top Search & Barcode Bar (always visible above All Items) */}
+        {/* One search field handles item text, SKU, and barcode input. */}
         <div className="row g-2 align-items-center pb-2 mb-2 border-bottom border-secondary">
-          <div className="col-md-7">
-            <div className="input-group input-group-sm">
-              <span className="input-group-text bg-warning text-dark border-warning">
-                <i className="bi bi-search"></i>
-              </span>
-              <input
-                type="text"
-                className="form-control bg-dark text-light border-secondary"
-                placeholder={t("pos_search_placeholder")}
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-              />
-              {searchText && (
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary text-light"
-                  onClick={() => setSearchText("")}
-                  title="Clear search"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="col-md-5">
-            <form onSubmit={handleBarcodeScan}>
+          <div className="col-12">
+            <form onSubmit={handleCatalogSearch}>
               <div className="input-group input-group-sm">
-                <span className="input-group-text bg-dark text-warning border-secondary">
-                  <i className="bi bi-upc-scan"></i>
+                <span className="input-group-text bg-warning text-dark border-warning" aria-hidden="true">
+                  <i className="bi bi-search"></i>
                 </span>
                 <input
-                  ref={skuRef}
-                  type="text"
+                  type="search"
                   className="form-control bg-dark text-light border-secondary"
-                  placeholder={t("pos_scan_placeholder")}
-                  aria-label="Scan an item QR barcode or enter its SKU"
-                  value={skuInput}
-                  onChange={(e) => setSkuInput(e.target.value)}
+                  placeholder={t("pos_search_placeholder")}
+                  aria-label={t("pos_search_placeholder")}
+                  aria-describedby="catalog-search-help"
+                  autoComplete="off"
+                  value={searchText}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSearchText(value);
+                    const categoryMatch = findExactCategory(categories, value);
+                    if (categoryMatch) setSelectedCategory(categoryMatch.categoryId);
+                  }}
                 />
+                {searchText && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary text-light"
+                    onClick={() => setSearchText("")}
+                    title="Clear search"
+                    aria-label="Clear search"
+                  >
+                    ×
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`btn ${voiceListening ? "btn-danger" : "btn-outline-info"}`}
-                  onClick={startVoiceOrder}
-                  disabled={voiceListening || voiceLoading}
-                  title="Speak items and review them before adding to the cart"
-                  aria-label="Add items by voice"
+                  onClick={toggleVoiceOrder}
+                  disabled={voiceLoading}
+                  title={voiceListening ? "Stop voice listening" : "Speak items and review them before adding to the cart"}
+                  aria-label={voiceListening ? "Stop voice listening" : "Add items by voice"}
                 >
-                  <i className={`bi ${voiceListening ? "bi-mic-fill" : "bi-mic"} me-1`}></i>
-                  {voiceListening ? "Listening" : voiceLoading ? "Checking" : "Voice"}
+                  <i className={`bi ${voiceListening ? "bi-stop-circle-fill" : "bi-mic"} me-1`}></i>
+                  {voiceListening ? "Stop" : voiceLoading ? "Checking" : "Voice"}
                 </button>
               </div>
-              <div className="form-text text-light text-opacity-50">
-                Focus here or press F2. Scan the product code; most USB scanners submit with Enter.
-              </div>
+              <span id="catalog-search-help" className="visually-hidden">
+                Type to filter the catalog. Press Enter to add an exact item name or barcode/SKU match to the cart.
+              </span>
             </form>
           </div>
         </div>

@@ -1,0 +1,431 @@
+package in.hisabkitab.billingsoftware.service.impl;
+
+import in.hisabkitab.billingsoftware.Config.StoreContext;
+import in.hisabkitab.billingsoftware.entity.CategoryEntity;
+import in.hisabkitab.billingsoftware.entity.StoreSettingsEntity;
+import in.hisabkitab.billingsoftware.entity.UserEntity;
+import in.hisabkitab.billingsoftware.exception.BusinessException;
+import in.hisabkitab.billingsoftware.exception.ResourceNotFoundException;
+import in.hisabkitab.billingsoftware.io.SignUpRequest;
+import in.hisabkitab.billingsoftware.io.UserResponse;
+import in.hisabkitab.billingsoftware.repository.CategoryRepository;
+import in.hisabkitab.billingsoftware.repository.UserRepository;
+import in.hisabkitab.billingsoftware.service.AuditLogService;
+import in.hisabkitab.billingsoftware.service.StoreSettingsService;
+import in.hisabkitab.billingsoftware.service.UserService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@RequiredArgsConstructor
+@Service
+public class UserServiceImpl implements UserService {
+    private static final int MIN_PASSWORD_LENGTH = 8;
+
+    private final UserRepository userRepository;
+    private final CategoryRepository categoryRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AuditLogService auditLogService;
+    private final StoreSettingsService storeSettingsService;
+
+    @Override
+    @Transactional
+    public UserResponse signUp(SignUpRequest request) {
+        String email = normalizeEmail(request.getEmail());
+        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
+            throw new BusinessException("An account with this email already exists");
+        }
+        String cleanName = normalizeName(request.getName());
+        validatePassword(request.getPassword());
+
+        boolean creatingStore = Boolean.TRUE.equals(request.getCreateNewStore())
+                || (request.getShopName() != null && !request.getShopName().isBlank()
+                    && (request.getStoreCode() == null || request.getStoreCode().isBlank()));
+
+        if (creatingStore) {
+            String effectiveShopName = (request.getShopName() != null && !request.getShopName().isBlank())
+                    ? request.getShopName().trim()
+                    : cleanName + "'s Store";
+            StoreSettingsEntity store = storeSettingsService.createStore(
+                    effectiveShopName,
+                    request.getShopType(),
+                    request.getStoreEmail() != null && !request.getStoreEmail().isBlank()
+                            ? request.getStoreEmail() : email,
+                    request.getStorePhone(),
+                    request.getAddress(),
+                    request.getGstin(),
+                    request.getUpiVpa(),
+                    request.getReceiptFooter()
+            );
+
+            if (!Boolean.FALSE.equals(request.getSeedStarterCategories())) {
+                seedStarterCategoriesForShopType(store.getStoreId(), store.getShopType());
+            }
+
+            UserEntity admin = UserEntity.builder()
+                    .userId(UUID.randomUUID().toString())
+                    .storeId(store.getStoreId())
+                    .email(email)
+                    .name(cleanName)
+                    .password(passwordEncoder.encode(request.getPassword()))
+                    .role("ROLE_ADMIN")
+                    .accessApproved(true)
+                    .initialAdmin(true)
+                    .build();
+            admin = userRepository.save(admin);
+            String rawRecoveryCode = generateRecoveryCode();
+            storeSettingsService.saveRecoveryCodeHash(store.getStoreId(), passwordEncoder.encode(rawRecoveryCode));
+            auditLogService.logForStore(store.getStoreId(), "REGISTER_STORE", "STORE", store.getStoreId(),
+                    "Registered " + store.getShopType() + " store '" + store.getShopName()
+                            + "' (" + store.getStoreCode() + ") with admin " + email);
+            UserResponse response = convertToResponse(admin, store);
+            response.setRecoveryCode(rawRecoveryCode);
+            return response;
+        }
+
+        String targetStoreId = (request.getStoreCode() != null && !request.getStoreCode().isBlank())
+                ? storeSettingsService.resolveStoreIdByCodeOrId(request.getStoreCode())
+                : StoreContext.DEFAULT_STORE_ID;
+        StoreSettingsEntity targetStore = storeSettingsService.getSettingsForStore(targetStoreId);
+
+        boolean hasActiveAdmin = userRepository.countByStoreIdAndRoleAndAccessApprovedTrue(targetStoreId, "ROLE_ADMIN") > 0;
+        String role = hasActiveAdmin ? "ROLE_USER" : "ROLE_ADMIN";
+        UserEntity user = UserEntity.builder()
+                .userId(UUID.randomUUID().toString())
+                .storeId(targetStoreId)
+                .email(email)
+                .name(cleanName)
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role(role)
+                .accessApproved(!hasActiveAdmin)
+                .initialAdmin(!hasActiveAdmin)
+                .build();
+        user = userRepository.save(user);
+        auditLogService.logForStore(targetStoreId, hasActiveAdmin ? "SIGN_UP_PENDING" : "SIGN_UP_FIRST_ADMIN",
+                "USER", user.getUserId(), "Created " + role + " account for " + email);
+        return convertToResponse(user, targetStore);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse createCashier(SignUpRequest request) {
+        String email = normalizeEmail(request.getEmail());
+        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
+            throw new BusinessException("An account with this email already exists");
+        }
+        validatePassword(request.getPassword());
+
+        String storeId = StoreContext.getStoreId();
+        UserEntity user = UserEntity.builder()
+                .userId(UUID.randomUUID().toString())
+                .storeId(storeId)
+                .email(email)
+                .name(normalizeName(request.getName()))
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role("ROLE_USER")
+                .accessApproved(true)
+                .initialAdmin(false)
+                .build();
+        user = userRepository.save(user);
+        auditLogService.logForStore(storeId, "CREATE_CASHIER", "USER", user.getUserId(),
+                "Created cashier account for " + email);
+        return convertToResponse(user);
+    }
+
+    private void seedStarterCategoriesForShopType(String storeId, String shopType) {
+        record SeedCat(String name, String desc, String color) {}
+        List<SeedCat> cats = switch (shopType) {
+            case "GROCERY" -> List.of(
+                    new SeedCat("Staples & Grains", "Rice, flour, pulses and cooking oils", "#198754"),
+                    new SeedCat("Beverages", "Tea, coffee, juices and soft drinks", "#0d6efd"),
+                    new SeedCat("Snacks & Dairy", "Biscuits, chips, milk and dairy products", "#fd7e14")
+            );
+            case "PHARMACY" -> List.of(
+                    new SeedCat("Medicines", "Prescription and OTC medicines", "#0d6efd"),
+                    new SeedCat("Personal Care", "Hygiene, skincare and wellness items", "#198754"),
+                    new SeedCat("Supplements", "Vitamins, nutrition and first aid", "#6f42c1")
+            );
+            case "ELECTRONICS" -> List.of(
+                    new SeedCat("Appliances", "Home and kitchen appliances", "#0d6efd"),
+                    new SeedCat("Mobile & Audio", "Phones, chargers and headphones", "#6f42c1"),
+                    new SeedCat("Accessories", "Cables, adapters and batteries", "#fd7e14")
+            );
+            case "RESTAURANT" -> List.of(
+                    new SeedCat("Meals & Combos", "Main dishes and meal combos", "#dc3545"),
+                    new SeedCat("Beverages", "Hot and cold beverages", "#0d6efd"),
+                    new SeedCat("Desserts & Sides", "Quick bites, sides and sweets", "#fd7e14")
+            );
+            case "APPAREL" -> List.of(
+                    new SeedCat("Men's Wear", "Shirts, trousers and casual wear", "#0d6efd"),
+                    new SeedCat("Women's Wear", "Ethnic, western and casual wear", "#d63384"),
+                    new SeedCat("Kids & Accessories", "Kids wear, belts and bags", "#fd7e14")
+            );
+            case "BAKERY" -> List.of(
+                    new SeedCat("Cakes & Pastries", "Fresh cakes, pastries and desserts", "#d63384"),
+                    new SeedCat("Breads & Buns", "Daily breads, loaves and buns", "#fd7e14"),
+                    new SeedCat("Savories & Drinks", "Puffs, snacks and coffee", "#198754")
+            );
+            case "HARDWARE" -> List.of(
+                    new SeedCat("Hand & Power Tools", "Wrenches, drills and workshop tools", "#fd7e14"),
+                    new SeedCat("Electrical & Plumbing", "Wires, switches, pipes and fittings", "#0d6efd"),
+                    new SeedCat("Paints & Fasteners", "Paints, screws, nails and adhesives", "#198754")
+            );
+            default -> List.of(
+                    new SeedCat("Popular Items", "Top moving everyday items", "#0d6efd"),
+                    new SeedCat("Snacks & Drinks", "Packaged snacks and refreshments", "#198754")
+            );
+        };
+        for (SeedCat c : cats) {
+            categoryRepository.save(CategoryEntity.builder()
+                    .categoryId(UUID.randomUUID().toString())
+                    .storeId(storeId)
+                    .name(c.name())
+                    .description(c.desc())
+                    .bgColor(c.color())
+                    .imgUrl("")
+                    .build());
+        }
+    }
+
+    private void validatePassword(String password) {
+        if (password == null || password.isBlank() || password.length() < MIN_PASSWORD_LENGTH || password.length() > 64
+                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BusinessException("Password must be between 8 and 64 characters");
+        }
+    }
+
+    private String normalizeName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new BusinessException("Name is required");
+        }
+        String normalized = name.trim();
+        if (normalized.length() < 2 || normalized.length() > 100
+                || normalized.codePoints().anyMatch(Character::isISOControl)) {
+            throw new BusinessException("Name must be 2 to 100 characters");
+        }
+        return normalized;
+    }
+
+    private String normalizeEmail(String email) {
+        if (email == null) {
+            throw new BusinessException("Enter a valid email address");
+        }
+        String normalized = email.trim().toLowerCase();
+        String emailPattern = "^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+                + "@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+                + "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$";
+        if (normalized.length() > 190 || !normalized.matches(emailPattern)) {
+            throw new BusinessException("Enter a valid email address");
+        }
+        return normalized;
+    }
+
+    private String normalizeRole(String role) {
+        String normalized = (role == null || role.isBlank()) ? "ROLE_USER" : role.trim().toUpperCase();
+        if (!normalized.startsWith("ROLE_")) normalized = "ROLE_" + normalized;
+        if (!"ROLE_ADMIN".equals(normalized) && !"ROLE_USER".equals(normalized)) {
+            throw new BusinessException("Role must be ROLE_USER or ROLE_ADMIN");
+        }
+        return normalized;
+    }
+
+    private UserResponse convertToResponse(UserEntity user) {
+        StoreSettingsEntity store = storeSettingsService.getSettingsForStore(user.getStoreId());
+        return convertToResponse(user, store);
+    }
+
+    private UserResponse convertToResponse(UserEntity user, StoreSettingsEntity store) {
+        return UserResponse.builder()
+                .name(user.getName())
+                .email(user.getEmail())
+                .userId(user.getUserId())
+                .createdAt(user.getCreatedAt())
+                .updatedAt(user.getUpdatedAt())
+                .role(user.getRole())
+                .accessApproved(Boolean.TRUE.equals(user.getAccessApproved()))
+                .storeId(user.getStoreId())
+                .storeCode(store != null ? store.getStoreCode() : null)
+                .shopName(store != null ? store.getShopName() : null)
+                .shopType(store != null ? store.getShopType() : null)
+                .build();
+    }
+
+    @Override
+    public String getUserRole(String loginId) {
+        UserEntity user = findUser(loginId);
+        return user.getRole();
+    }
+
+    @Override
+    public String getUserStoreId(String loginId) {
+        UserEntity user = findUser(loginId);
+        return (user.getStoreId() == null || user.getStoreId().isBlank())
+                ? StoreContext.DEFAULT_STORE_ID : user.getStoreId();
+    }
+
+    private UserEntity findUser(String loginId) {
+        return userRepository.findByEmailIgnoreCase(loginId)
+                .or(() -> userRepository.findByUserId(loginId))
+                .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
+    }
+
+    @Override
+    public List<UserResponse> readUsers() {
+        String storeId = StoreContext.getStoreId();
+        StoreSettingsEntity store = storeSettingsService.getSettingsForStore(storeId);
+        return userRepository.findAllByStoreId(storeId).stream()
+                .map(u -> convertToResponse(u, store))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateUserRole(String id, String role) {
+        String storeId = StoreContext.getStoreId();
+        UserEntity user = userRepository.findByUserIdAndStoreId(id, storeId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        String nextRole = normalizeRole(role);
+        if (!"ROLE_ADMIN".equals(nextRole) && "ROLE_ADMIN".equals(user.getRole())) {
+            guardAdminLockout(user, storeId, "demoted");
+        }
+        user.setRole(nextRole);
+        user = userRepository.save(user);
+        auditLogService.logForStore(storeId, "UPDATE_USER_ROLE", "USER", id,
+                "Updated role for " + user.getEmail() + " to " + user.getRole());
+        return convertToResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateUserAccess(String id, boolean approved) {
+        String storeId = StoreContext.getStoreId();
+        UserEntity user = userRepository.findByUserIdAndStoreId(id, storeId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        if (!approved) {
+            guardAdminLockout(user, storeId, "revoked");
+        }
+        user.setAccessApproved(approved);
+        user = userRepository.save(user);
+        auditLogService.logForStore(storeId, approved ? "GRANT_USER_ACCESS" : "REVOKE_USER_ACCESS", "USER", id,
+                (approved ? "Granted access to " : "Revoked access from ") + user.getEmail());
+        return convertToResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse resetUserPassword(String id, String newPassword) {
+        String storeId = StoreContext.getStoreId();
+        validatePassword(newPassword);
+        UserEntity user = userRepository.findByUserIdAndStoreId(id, storeId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        if (!"ROLE_USER".equals(user.getRole())) {
+            throw new BusinessException("Admins can use this action only to reset a cashier password");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user = userRepository.save(user);
+        auditLogService.logForStore(storeId, "ADMIN_RESET_PASSWORD", "USER", id,
+                "Administrator reset password for " + user.getEmail());
+        return convertToResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public void changeOwnPassword(String loginId, String currentPassword, String newPassword) {
+        UserEntity user = findUser(loginId);
+        if (currentPassword == null || currentPassword.isBlank()
+                || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new BusinessException("Current password is incorrect");
+        }
+        validatePassword(newPassword);
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        auditLogService.logForStore(user.getStoreId(), "CHANGE_PASSWORD", "USER", user.getUserId(),
+                "Updated own account password for " + user.getEmail());
+    }
+
+    @Override
+    @Transactional
+    public String resetAdminPasswordWithRecoveryCode(String email, String recoveryCode, String newPassword) {
+        String cleanEmail = normalizeEmail(email);
+        if (recoveryCode == null || recoveryCode.isBlank()) {
+            throw new BusinessException("Store recovery code is required");
+        }
+        validatePassword(newPassword);
+        UserEntity user = userRepository.findByEmailIgnoreCase(cleanEmail)
+                .orElseThrow(() -> new BusinessException("Invalid email or store recovery code"));
+        if (!"ROLE_ADMIN".equals(user.getRole()) || !Boolean.TRUE.equals(user.getAccessApproved())) {
+            throw new BusinessException("Only an active store administrator can reset via recovery code. Ask your store admin to reset a cashier password.");
+        }
+        StoreSettingsEntity store = storeSettingsService.getSettingsForStore(user.getStoreId());
+        String normalizedCode = recoveryCode.trim().toUpperCase(Locale.ROOT);
+        if (store.getRecoveryCodeHash() == null || store.getRecoveryCodeHash().isBlank()
+                || !passwordEncoder.matches(normalizedCode, store.getRecoveryCodeHash())) {
+            throw new BusinessException("Invalid email or store recovery code");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        // Recovery codes are single-use: invalidate the used key immediately and rotate in a fresh backup code.
+        String nextRecoveryCode = generateRecoveryCode();
+        storeSettingsService.saveRecoveryCodeHash(user.getStoreId(), passwordEncoder.encode(nextRecoveryCode));
+        auditLogService.logForStore(user.getStoreId(), "ADMIN_RECOVERY_RESET", "USER", user.getUserId(),
+                "Reset store administrator password with recovery code for " + user.getEmail());
+        return nextRecoveryCode;
+    }
+
+    @Override
+    @Transactional
+    public String regenerateStoreRecoveryCode() {
+        String storeId = StoreContext.getStoreId();
+        String rawCode = generateRecoveryCode();
+        storeSettingsService.saveRecoveryCodeHash(storeId, passwordEncoder.encode(rawCode));
+        auditLogService.logForStore(storeId, "GENERATE_RECOVERY_CODE", "SETTINGS", storeId,
+                "Generated a new store recovery code");
+        return rawCode;
+    }
+
+    private String generateRecoveryCode() {
+        final String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder sb = new StringBuilder("HK-");
+        for (int i = 0; i < 8; i++) {
+            if (i == 4) sb.append('-');
+            sb.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        }
+        return sb.toString();
+    }
+
+    @Override
+    @Transactional
+    public void deleteUser(String id) {
+        String storeId = StoreContext.getStoreId();
+        UserEntity user = userRepository.findByUserIdAndStoreId(id, storeId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        guardAdminLockout(user, storeId, "deleted");
+        userRepository.delete(user);
+        auditLogService.logForStore(storeId, "DELETE_USER", "USER", id, "Deleted user " + user.getEmail());
+    }
+
+    private void guardAdminLockout(UserEntity targetUser, String storeId, String actionVerb) {
+        String currentActor = auditLogService.currentActor();
+        if (currentActor != null && targetUser.getEmail().equalsIgnoreCase(currentActor)) {
+            throw new BusinessException("Your own active account cannot be " + actionVerb);
+        }
+        if ("ROLE_ADMIN".equals(targetUser.getRole()) && Boolean.TRUE.equals(targetUser.getAccessApproved())) {
+            if (Boolean.TRUE.equals(targetUser.getInitialAdmin())) {
+                throw new BusinessException("An active first administrator account cannot be " + actionVerb);
+            }
+            if (userRepository.countByStoreIdAndRoleAndAccessApprovedTrue(storeId, "ROLE_ADMIN") <= 1) {
+                throw new BusinessException("At least one active administrator is required for this store");
+            }
+        }
+    }
+}

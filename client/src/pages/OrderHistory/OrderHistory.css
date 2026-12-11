@@ -14,10 +14,10 @@
 
 .summary-card {
   width: 100%;
-  background-color: #f8f9fa;
-  border: 1px solid #dee2e6;
-  border-radius: 8px;
-  color: #212529;
+  background: linear-gradient(180deg, #16202e 0%, #111827 100%);
+  border: 1px solid rgba(255, 193, 7, 0.32);
+  border-radius: 12px;
+  color: #e2e8f0;
   overflow: hidden;
 }
 
@@ -27,23 +27,54 @@
   justify-content: space-between;
   gap: 16px;
   padding: 16px 20px;
-  background-color: #212529;
+  background: rgba(15, 23, 42, 0.9);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   color: #f8f9fa;
 }
 
 .summary-header h5 {
   margin: 4px 0 0;
-  font-size: 18px;
+  font-size: 1.08rem;
   font-weight: 600;
+  color: #ffffff;
 }
 
 .summary-label {
-  color: #ffc107;
+  color: #fbbf24;
   display: block;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.summary-body {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.summary-section {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.summary-section h6 {
+  color: #fcd34d;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.summary-section ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 5px;
+  font-size: 0.92rem;
+  color: #e2e8f0;
 }
 
 .summary-content {
@@ -87,6 +118,57 @@
 .orders-history-container .badge {
     font-size: 0.85em;
     padding: 5px 8px;
+}
+
+.orders-filter-bar {
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.refund-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(8, 12, 18, 0.72);
+    backdrop-filter: blur(4px);
+}
+
+.refund-modal {
+    width: min(100%, 480px);
+    padding: 22px;
+    background: #1a222d;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+    color: #f8fafc;
+}
+
+.refund-modal-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    font-size: 1.25rem;
+}
+
+.refund-summary-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 @media (max-width: 768px){

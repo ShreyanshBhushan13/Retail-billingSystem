@@ -17,7 +17,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error.response?.status;
-    if ((status === 401 || status === 403) && window.location.pathname !== "/login") {
+    const isAuthPage = ["/login", "/signup"].includes(window.location.pathname);
+    if ((status === 401 || status === 403) && !isAuthPage) {
       if (status === 401 || !localStorage.getItem("token")) {
         localStorage.removeItem("token");
         localStorage.removeItem("role");

@@ -1,0 +1,94 @@
+.ai-inventory-tools {
+  flex: 0 0 auto;
+  font-size: 15px;
+  color: #f8fafc;
+  background: linear-gradient(145deg, #172b38 0%, #17212a 62%, #20272b 100%);
+  border: 1px solid rgb(56 189 248 / 28%);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 18%);
+}
+
+.ai-inventory-tools h5 {
+  margin-top: 1px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.ai-inventory-tools p { font-size: 14px; line-height: 1.5; }
+
+.ai-inventory-tools-icon {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  color: #67e8f9;
+  background: rgb(34 211 238 / 12%);
+  border: 1px solid rgb(103 232 249 / 18%);
+  border-radius: 11px;
+  font-size: 18px;
+}
+
+.ai-inventory-tool {
+  overflow: hidden;
+  color: #e7edf3;
+  background: rgb(9 18 26 / 38%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 10px;
+}
+
+.ai-inventory-tool > summary {
+  position: relative;
+  padding: 9px 34px 9px 12px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  list-style: none;
+}
+
+.ai-inventory-tool > summary::-webkit-details-marker { display: none; }
+
+.ai-inventory-tool > summary::after {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  color: #67e8f9;
+  content: "+";
+  font-size: 1.15rem;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.ai-inventory-tool[open] > summary {
+  background: rgb(34 211 238 / 7%);
+  border-bottom: 1px solid rgb(255 255 255 / 9%);
+}
+
+.ai-inventory-tool[open] > summary::after { content: "−"; }
+
+.ai-inventory-tool > :not(summary) {
+  margin-right: 13px;
+  margin-left: 13px;
+}
+
+.ai-inventory-tool > :last-child { margin-bottom: 13px !important; }
+
+.ai-inventory-tool > p,
+.ai-inventory-tool > div,
+.ai-inventory-tool > button,
+.ai-inventory-tool > .row { font-size: 12px; }
+
+.ai-inventory-tool .form-control,
+.ai-inventory-tool .form-select { font-size: 12px; }
+
+.ai-inventory-tool .btn { font-size: 12px; }
+
+.ai-inventory-tool .form-control,
+.ai-inventory-tool .form-select {
+  min-width: 0;
+}
+
+@media (max-width: 575.98px) {
+  .ai-inventory-tools .card-body { padding: 12px !important; }
+}
