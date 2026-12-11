@@ -14,8 +14,10 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -60,17 +62,25 @@ public class AiCopilotService {
                     Owner Question: %s
                     """.formatted(targetLang, contextJson, question.trim());
 
-            String answer = geminiService.generateText(prompt);
+            String answer;
+            String source = "gemini";
+            try {
+                answer = geminiService.generateText(prompt);
+            } catch (RuntimeException ex) {
+                log.warn("Gemini copilot unavailable ({}); serving live store fallback.", ex.getClass().getSimpleName());
+                answer = buildLocalStoreFallbackAnswer(question, storeContext);
+                source = "live-store-fallback";
+            }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("question", question.trim());
             result.put("answer", answer);
+            result.put("actions", buildSuggestedActions(question, answer, storeContext));
             result.put("language", targetLang);
+            result.put("source", source);
             result.put("generatedAt", LocalDateTime.now().toString());
             result.put("geminiConfigured", geminiService.isConfigured());
             return result;
         } catch (BusinessException e) {
-            throw e;
-        } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
             throw new BusinessException("The AI response could not be generated. Please try again.");
@@ -114,14 +124,27 @@ public class AiCopilotService {
                     userPrompt,
                     targetLang);
 
-            String answer = hasFile
-                    ? geminiService.generateTextFromImage(prompt, file.getBytes(), file.getContentType())
-                    : geminiService.generateText(prompt);
+            String answer;
+            String source = "gemini";
+            try {
+                answer = hasFile
+                        ? geminiService.generateTextFromImage(prompt, file.getBytes(), file.getContentType())
+                        : geminiService.generateText(prompt);
+            } catch (RuntimeException ex) {
+                if (hasFile) {
+                    throw ex;
+                }
+                log.warn("Gemini chat unavailable ({}); serving live store fallback.", ex.getClass().getSimpleName());
+                answer = buildLocalStoreFallbackAnswer(userPrompt, storeContext);
+                source = "live-store-fallback";
+            }
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("question", userPrompt);
             result.put("answer", answer);
+            result.put("actions", buildSuggestedActions(userPrompt, answer, storeContext));
             result.put("language", targetLang);
+            result.put("source", source);
             result.put("hasImage", hasFile);
             result.put("generatedAt", LocalDateTime.now().toString());
             return result;
@@ -132,6 +155,102 @@ public class AiCopilotService {
         } catch (Exception e) {
             throw new BusinessException("The AI response could not be generated. Please try again.");
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, String>> buildSuggestedActions(String question, String answer, Map<String, Object> storeContext) {
+        String combined = ((question == null ? "" : question) + " " + (answer == null ? "" : answer)).toLowerCase(Locale.ROOT);
+        List<Map<String, String>> actions = new ArrayList<>();
+        List<Map<String, Object>> lowStock = (List<Map<String, Object>>) storeContext.getOrDefault("lowStockItems", List.of());
+
+        if (!lowStock.isEmpty() && (combined.contains("low stock") || combined.contains("restock") || combined.contains("stock") || combined.contains("reorder"))) {
+            actions.add(Map.of("label", "Manage Low-Stock Items", "route", "/items"));
+        }
+        if (combined.contains("forecast") || combined.contains("demand") || combined.contains("predict") || combined.contains("restock")) {
+            actions.add(Map.of("label", "Open Demand Forecast", "route", "/forecast"));
+        }
+        if (combined.contains("order") || combined.contains("sales") || combined.contains("revenue") || combined.contains("refund")) {
+            actions.add(Map.of("label", "View Orders", "route", "/orders"));
+        }
+        if (combined.contains("price") || combined.contains("bill") || combined.contains("cart") || combined.contains("gst")) {
+            actions.add(Map.of("label", "Open POS Billing", "route", "/explore"));
+        }
+        return actions.stream().limit(3).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private String buildLocalStoreFallbackAnswer(String question, Map<String, Object> storeContext) {
+        String q = question == null ? "" : question.toLowerCase(Locale.ROOT);
+        List<Map<String, Object>> catalog = (List<Map<String, Object>>) storeContext.getOrDefault("inventoryCatalog", List.of());
+        List<Map<String, Object>> lowStock = (List<Map<String, Object>>) storeContext.getOrDefault("lowStockItems", List.of());
+        Map<String, Object> profile = (Map<String, Object>) storeContext.getOrDefault("storeProfile", Map.of());
+
+        List<Map<String, Object>> matchedItems = catalog.stream()
+                .filter(item -> {
+                    String name = String.valueOf(item.getOrDefault("name", "")).toLowerCase(Locale.ROOT);
+                    String sku = String.valueOf(item.getOrDefault("sku", "")).toLowerCase(Locale.ROOT);
+                    if (!name.isBlank() && q.contains(name)) return true;
+                    if (!sku.isBlank() && q.contains(sku)) return true;
+                    for (String token : name.split("\\s+")) {
+                        if (token.length() >= 3 && q.contains(token)) return true;
+                    }
+                    return false;
+                })
+                .toList();
+
+        if (!matchedItems.isEmpty()) {
+            StringBuilder sb = new StringBuilder("Here is what is in your live store inventory:\n");
+            for (Map<String, Object> item : matchedItems) {
+                sb.append("- **").append(item.get("name")).append("**: Price ₹")
+                        .append(item.get("priceINR")).append(", Stock: ").append(item.get("stock"))
+                        .append(", GST: ").append(item.get("gstRate")).append("%");
+                if (item.get("sku") != null && !String.valueOf(item.get("sku")).isBlank()) {
+                    sb.append(" (SKU: ").append(item.get("sku")).append(")");
+                }
+                sb.append("\n");
+            }
+            return sb.toString().trim();
+        }
+
+        if (q.contains("low stock") || q.contains("restock") || q.contains("out of stock")) {
+            if (lowStock.isEmpty()) {
+                return "All " + catalog.size() + " catalog items are currently above their low-stock thresholds.";
+            }
+            StringBuilder sb = new StringBuilder("Low-stock items in your store:\n");
+            for (Map<String, Object> item : lowStock) {
+                sb.append("- **").append(item.get("name")).append("**: ").append(item.get("stock"))
+                        .append(" left (threshold ").append(item.get("threshold")).append(")\n");
+            }
+            return sb.toString().trim();
+        }
+
+        if (q.contains("sales") || q.contains("revenue") || q.contains("earned") || q.contains("today")) {
+            return String.format(
+                    "Live Store Sales Summary:\n- Today's Sales: ₹%s (%s orders)\n- Total Completed Revenue: ₹%s\n- Active Catalog Items: %s",
+                    storeContext.get("todaySalesINR"),
+                    storeContext.get("todayOrders"),
+                    storeContext.get("totalRevenueINR"),
+                    storeContext.get("totalCatalogItems"));
+        }
+
+        if (q.contains("phone") || q.contains("address") || q.contains("email") || q.contains("upi") || q.contains("gstin") || q.contains("shop")) {
+            return String.format(
+                    "Store Profile (%s):\n- Phone: %s\n- Email: %s\n- Address: %s\n- UPI VPA: %s\n- GSTIN: %s",
+                    profile.getOrDefault("shopName", "Store"),
+                    profile.getOrDefault("storePhone", "Not configured"),
+                    profile.getOrDefault("storeEmail", "Not configured"),
+                    profile.getOrDefault("address", "Not configured"),
+                    profile.getOrDefault("upiVpa", "Not configured"),
+                    profile.getOrDefault("gstin", "Not configured"));
+        }
+
+        return String.format(
+                "AI cloud response is temporarily busy, so here is your live store snapshot:\n- Shop: %s\n- Active Products: %s\n- Today's Sales: ₹%s (%s orders)\n- Low-Stock Alerts: %s",
+                profile.getOrDefault("shopName", "Store"),
+                catalog.size(),
+                storeContext.get("todaySalesINR"),
+                storeContext.get("todayOrders"),
+                lowStock.size());
     }
 
     private Map<String, Object> buildLiveStoreContext() {

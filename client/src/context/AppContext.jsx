@@ -226,6 +226,14 @@ export const AppContextProvider = (props) => {
     );
   };
 
+  const updateCartLine = (itemId, patch) => {
+    setCardItems(
+      CardItems.map((cartItem) =>
+        cartItem.itemId === itemId ? { ...cartItem, ...patch } : cartItem
+      )
+    );
+  };
+
   const clearCart = () => {
     setCardItems([]);
   };
@@ -284,6 +292,7 @@ export const AppContextProvider = (props) => {
     CardItems,
     removeFromCart,
     updateQuantity,
+    updateCartLine,
     clearCart,
     parkedBills,
     parkCurrentBill,

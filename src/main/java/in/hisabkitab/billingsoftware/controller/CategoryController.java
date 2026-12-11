@@ -72,4 +72,9 @@ public class CategoryController {
     public void permanentlyDelete(@PathVariable String categoryId) {
         categoryService.permanentlyDeleteArchived(categoryId);
     }
+
+    @PostMapping("/admin/categories/generate-missing-images")
+    public java.util.Map<String, Integer> generateMissingImages() {
+        return java.util.Map.of("updatedCount", categoryService.generateMissingImages());
+    }
 }

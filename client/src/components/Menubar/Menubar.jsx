@@ -5,7 +5,9 @@ import { useContext, useEffect, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 import { LANGUAGES } from "../../i18n/translations";
 import { fetchAiAnomalies } from "../../service/AiService";
+import { updateItemStock } from "../../service/ItemService";
 import { fetchRecentCashierLogins } from "../../service/UserService";
+import toast from "react-hot-toast";
 import ChangePasswordModal from "../ChangePasswordModal/ChangePasswordModal";
 import {
   countUnreadNotifications,
@@ -52,7 +54,8 @@ const getNotificationMeta = (item) => {
 };
 
 const Menubar = () => {
-  const { setAuthData, auth, storeSettings, language, setLanguage, t } = useContext(AppContext);
+  const { setAuthData, auth, storeSettings, language, setLanguage, itemsData, refreshCatalog, t } = useContext(AppContext);
+  const [restockingItemId, setRestockingItemId] = useState(null);
   const [anomalyNotifications, setAnomalyNotifications] = useState([]);
   const [cashierLoginNotifications, setCashierLoginNotifications] = useState([]);
   const [seenNotifications, setSeenNotifications] = useState(readSeenNotifications);
@@ -102,6 +105,24 @@ const Menubar = () => {
       .filter((key) => seenNotifications.has(key));
     if (!readKeys.length) return;
     setDismissedNotifications((current) => persistManyDismissed(current, readKeys));
+  };
+
+  const handleQuickRestockFromNotification = async (event, item) => {
+    event.stopPropagation();
+    if (!isAdmin || !item?.itemId) return;
+    setRestockingItemId(item.itemId);
+    try {
+      const catalogItem = itemsData.find((candidate) => candidate.itemId === item.itemId);
+      const nextStock = (Number(catalogItem?.stockQuantity) || 0) + 10;
+      await updateItemStock(item.itemId, nextStock, catalogItem?.lowStockThreshold ?? 5);
+      await refreshCatalog();
+      setAnomalyNotifications((prev) => prev.filter((n) => n.itemId !== item.itemId || n.type !== item.type));
+      toast.success(`Restocked ${catalogItem?.name || "item"} (+10 → ${nextStock})`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not restock item");
+    } finally {
+      setRestockingItemId(null);
+    }
   };
 
   useEffect(() => {
@@ -326,6 +347,30 @@ const Menubar = () => {
                         <div className="yt-notif-content">
                           <div className="yt-notif-title">{item.title}</div>
                           <div className="yt-notif-detail">{item.detail}</div>
+                          {isAdmin && item.itemId && item.type !== "cashier-login" && item.type !== "STOCK_UPDATED" && (
+                            <div className="mt-1 d-flex gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-outline-warning btn-sm py-0 px-2"
+                                style={{ fontSize: "0.7rem" }}
+                                disabled={restockingItemId === item.itemId}
+                                onClick={(e) => handleQuickRestockFromNotification(e, item)}
+                              >
+                                {restockingItemId === item.itemId ? "Restocking..." : "+10 Restock"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline-info btn-sm py-0 px-2"
+                                style={{ fontSize: "0.7rem" }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate("/items");
+                                }}
+                              >
+                                Manage Stock
+                              </button>
+                            </div>
+                          )}
                         </div>
                         <div className="yt-notif-meta">
                           {!isSeen && <span className="yt-unread-dot" aria-label="Unread" />}

@@ -53,7 +53,7 @@ const ConfirmDialog = ({
           <p id="confirm-dialog-message">{message}</p>
         </div>
         <div className="confirm-dialog-actions">
-          <button ref={cancelButtonRef} type="button" className="btn btn-outline-secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
+          <button ref={cancelButtonRef} type="button" className="btn btn-outline-light" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
           <button ref={confirmButtonRef} type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
             {busy ? busyLabel : confirmLabel}
           </button>

@@ -30,3 +30,6 @@ export const generateCategoryImage = async (name) =>
 
 export const aiAutofillCategory = async (name, language = "English") =>
   apiClient.post("/ai/admin/category-autofill", { name, language });
+
+export const generateMissingCategoryImages = async () =>
+  apiClient.post("/admin/categories/generate-missing-images");

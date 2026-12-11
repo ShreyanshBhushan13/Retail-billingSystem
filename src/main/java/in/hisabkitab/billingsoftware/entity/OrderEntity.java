@@ -38,6 +38,7 @@ public class OrderEntity {
     private Double subtotal;
     private Double discountAmount;
     private Double tax;
+    private Double roundOffAmount;
     private Double grandTotal;
     private String promoCode;
     private Integer loyaltyPointsRedeemed;

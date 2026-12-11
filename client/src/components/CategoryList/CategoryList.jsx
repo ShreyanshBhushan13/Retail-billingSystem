@@ -5,6 +5,7 @@ import {
     aiAutofillCategory,
     deleteCategory,
     fetchArchivedCategories,
+    generateMissingCategoryImages,
     permanentlyDeleteCategory,
     restoreCategory,
     updateCategory,
@@ -31,6 +32,21 @@ const CategoryList =() =>{
     const [removePhoto,setRemovePhoto]=useState(false);
     const [savingEdit,setSavingEdit]=useState(false);
     const [aiFillingEdit,setAiFillingEdit]=useState(false);
+    const [generatingMissing,setGeneratingMissing]=useState(false);
+
+    const handleGenerateMissingPhotos = async () => {
+        setGeneratingMissing(true);
+        try {
+            const res = await generateMissingCategoryImages();
+            const count = res.data?.updatedCount ?? 0;
+            await refreshCatalog();
+            toast.success(count > 0 ? `Updated ${count} category photo(s)` : 'All categories already have photos');
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Could not generate category photos');
+        } finally {
+            setGeneratingMissing(false);
+        }
+    };
 //    functions 
     const categoryRows=(showArchived?archivedCategories:categories).filter(category => 
         category.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -188,12 +204,24 @@ const CategoryList =() =>{
         <div className="category-list-container" style={{height:'100%',overflowY:'auto',overflowX:'hidden'}}>
                 
                   {/* search bar  */}
-                <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
+                <div className="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
                     <div className="btn-group btn-group-sm" role="group" aria-label="Category archive filter">
                         <button type="button" className={`btn ${!showArchived?'btn-warning':'btn-outline-warning'}`} onClick={()=>setShowArchived(false)}>Active</button>
                         <button type="button" className={`btn ${showArchived?'btn-warning':'btn-outline-warning'}`} onClick={toggleArchiveView}>Archive</button>
                     </div>
-                    {showArchived && <span className="small text-light text-opacity-75">Archived categories and products</span>}
+                    {showArchived ? (
+                        <span className="small text-light text-opacity-75">Archived categories and products</span>
+                    ) : (
+                        <button
+                            type="button"
+                            className="btn btn-outline-info btn-sm"
+                            onClick={handleGenerateMissingPhotos}
+                            disabled={generatingMissing}
+                        >
+                            <i className="bi bi-images me-1"></i>
+                            {generatingMissing ? 'Generating...' : 'Generate Missing Photos'}
+                        </button>
+                    )}
                 </div>
                 <div className="row pe-2">
                      <div className="input-group mb-3">

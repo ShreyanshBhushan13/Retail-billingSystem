@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
-import { aiAutofillItem, deleteItem, fetchArchivedItems, permanentlyDeleteItem, restoreItem, updateItem, updateItemStock } from "../../service/ItemService";
+import { aiAutofillItem, deleteItem, fetchArchivedItems, generateMissingItemImages, permanentlyDeleteItem, restoreItem, updateItem, updateItemStock } from "../../service/ItemService";
 import { assets } from "../../assets/assets";
 import { QRCodeSVG } from "qrcode.react";
 import "./ItemList.css";
@@ -17,6 +17,21 @@ const ItemList = () => {
   const [editPhoto, setEditPhoto] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [aiFillingEdit, setAiFillingEdit] = useState(false);
+  const [generatingMissing, setGeneratingMissing] = useState(false);
+
+  const handleGenerateMissingPhotos = async () => {
+    setGeneratingMissing(true);
+    try {
+      const res = await generateMissingItemImages();
+      const count = res.data?.updatedCount ?? 0;
+      await refreshCatalog();
+      toast.success(count > 0 ? `Updated ${count} product photo(s)` : "All products already have photos");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not generate missing photos");
+    } finally {
+      setGeneratingMissing(false);
+    }
+  };
   const [pendingRemoval, setPendingRemoval] = useState(null);
   const [pendingPermanentDelete, setPendingPermanentDelete] = useState(null);
   const [removing, setRemoving] = useState(false);
@@ -208,12 +223,24 @@ const ItemList = () => {
 
   return (
     <div className="category-list-container" style={{ height: "100%", overflowY: "auto", overflowX: "hidden" }}>
-      <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
+      <div className="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
         <div className="btn-group btn-group-sm" role="group" aria-label="Product archive filter">
           <button type="button" className={`btn ${!showArchived ? "btn-warning" : "btn-outline-warning"}`} onClick={() => setShowArchived(false)}>Active</button>
           <button type="button" className={`btn ${showArchived ? "btn-warning" : "btn-outline-warning"}`} onClick={toggleArchiveView}>Archive</button>
         </div>
-        {showArchived && <span className="small text-light text-opacity-75">Archived products</span>}
+        {showArchived ? (
+          <span className="small text-light text-opacity-75">Archived products</span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-outline-info btn-sm"
+            onClick={handleGenerateMissingPhotos}
+            disabled={generatingMissing}
+          >
+            <i className="bi bi-images me-1"></i>
+            {generatingMissing ? "Generating..." : "Generate Missing Photos"}
+          </button>
+        )}
       </div>
       <div className="row pe-2">
         <div className="input-group mb-3">
@@ -435,142 +462,162 @@ const ItemList = () => {
         </div>
       )}
       {editingItem && (
-        <div className="receipt-popup-overlay text-dark">
-          <div className="receipt-popup" style={{ maxWidth: "460px" }}>
-            <h5 className="mb-3">Edit Item & Picture</h5>
-            <form onSubmit={handleSaveEdit}>
-              <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-                <img
-                  src={
-                    editPhoto
-                      ? URL.createObjectURL(editPhoto)
-                      : editingItem.imgUrl || assets.device
-                  }
-                  alt={editingItem.name}
-                  width={56}
-                  height={56}
-                  className="rounded border object-fit-cover"
-                />
-                <label className="btn btn-outline-primary btn-sm mb-0">
-                  <i className="bi bi-camera me-1"></i>Change Picture
-                  <input
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => setEditPhoto(e.target.files?.[0] || null)}
-                  />
-                </label>
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.72)", zIndex: 1060 }}
+          onClick={() => setEditingItem(null)}
+        >
+          <section
+            className="card bg-dark text-light border border-warning rounded-4 shadow-lg w-100"
+            style={{ maxWidth: "480px" }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-body p-4">
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <h5 className="mb-0 text-warning fw-bold">Edit Item & Picture</h5>
                 <button
                   type="button"
-                  className="btn btn-outline-info btn-sm"
-                  onClick={handleAiFillEdit}
-                  disabled={aiFillingEdit || savingEdit}
-                >
-                  <i className="bi bi-stars me-1"></i>
-                  {aiFillingEdit ? "AI Filling..." : "AI Photo & Desc"}
-                </button>
-              </div>
-
-              <div className="mb-2">
-                <label className="form-label small fw-bold">Item Name</label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  value={editingItem.name}
-                  onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
-                  required
+                  className="btn-close btn-close-white"
+                  aria-label="Close"
+                  onClick={() => setEditingItem(null)}
                 />
               </div>
-
-              <div className="row g-2 mb-2">
-                <div className="col-6">
-                  <label className="form-label small fw-bold">Category</label>
-                  <select
-                    className="form-control form-control-sm"
-                    value={editingItem.categoryId}
-                    onChange={(e) => setEditingItem({ ...editingItem, categoryId: e.target.value })}
+              <form onSubmit={handleSaveEdit}>
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                  <img
+                    src={
+                      editPhoto
+                        ? URL.createObjectURL(editPhoto)
+                        : resolveCatalogImageSrc(editingItem.imgUrl, editingItem.name)
+                    }
+                    alt={editingItem.name}
+                    width={56}
+                    height={56}
+                    className="rounded-3 border border-secondary object-fit-cover"
+                  />
+                  <label className="btn btn-outline-warning btn-sm mb-0">
+                    <i className="bi bi-camera me-1"></i>Change Picture
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => setEditPhoto(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-outline-info btn-sm"
+                    onClick={handleAiFillEdit}
+                    disabled={aiFillingEdit || savingEdit}
                   >
-                    {categories.map((cat) => (
-                      <option key={cat.categoryId} value={cat.categoryId}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
+                    <i className="bi bi-stars me-1"></i>
+                    {aiFillingEdit ? "AI Filling..." : "AI Photo & Desc"}
+                  </button>
                 </div>
-                <div className="col-6">
-                  <label className="form-label small fw-bold">Price (₹)</label>
+
+                <div className="mb-2">
+                  <label className="form-label small text-light text-opacity-75">Item Name</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    className="form-control form-control-sm"
-                    value={editingItem.price}
-                    onChange={(e) => setEditingItem({ ...editingItem, price: e.target.value })}
+                    type="text"
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={editingItem.name}
+                    onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
                     required
                   />
                 </div>
-              </div>
 
-              <div className="row g-2 mb-2">
-                <div className="col-4">
-                  <label className="form-label small fw-bold">Stock</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="form-control form-control-sm"
-                    value={editingItem.stockQuantity}
-                    onChange={(e) => setEditingItem({ ...editingItem, stockQuantity: e.target.value })}
+                <div className="row g-2 mb-2">
+                  <div className="col-6">
+                    <label className="form-label small text-light text-opacity-75">Category</label>
+                    <select
+                      className="form-select form-select-sm bg-dark text-light border-secondary"
+                      value={editingItem.categoryId}
+                      onChange={(e) => setEditingItem({ ...editingItem, categoryId: e.target.value })}
+                    >
+                      {categories.map((cat) => (
+                        <option key={cat.categoryId} value={cat.categoryId}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small text-light text-opacity-75">Price (₹)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.price}
+                      onChange={(e) => setEditingItem({ ...editingItem, price: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="row g-2 mb-2">
+                  <div className="col-4">
+                    <label className="form-label small text-light text-opacity-75">Stock</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.stockQuantity}
+                      onChange={(e) => setEditingItem({ ...editingItem, stockQuantity: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label small text-light text-opacity-75">Alert Min</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.lowStockThreshold}
+                      onChange={(e) => setEditingItem({ ...editingItem, lowStockThreshold: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label small text-light text-opacity-75">GST %</label>
+                    <select
+                      className="form-select form-select-sm bg-dark text-light border-secondary"
+                      value={editingItem.gstRate}
+                      onChange={(e) => setEditingItem({ ...editingItem, gstRate: e.target.value })}
+                    >
+                      <option value={0}>0%</option>
+                      <option value={5}>5%</option>
+                      <option value={12}>12%</option>
+                      <option value={18}>18%</option>
+                      <option value={28}>28%</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="mb-3">
+                  <label className="form-label small text-light text-opacity-75">Description</label>
+                  <textarea
+                    rows="2"
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={editingItem.description}
+                    onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
                   />
                 </div>
-                <div className="col-4">
-                  <label className="form-label small fw-bold">Alert Min</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="form-control form-control-sm"
-                    value={editingItem.lowStockThreshold}
-                    onChange={(e) => setEditingItem({ ...editingItem, lowStockThreshold: e.target.value })}
-                  />
-                </div>
-                <div className="col-4">
-                  <label className="form-label small fw-bold">GST %</label>
-                  <select
-                    className="form-control form-control-sm"
-                    value={editingItem.gstRate}
-                    onChange={(e) => setEditingItem({ ...editingItem, gstRate: e.target.value })}
+
+                <div className="d-flex gap-2">
+                  <button type="submit" className="btn btn-warning flex-grow-1 fw-semibold" disabled={savingEdit || aiFillingEdit}>
+                    {savingEdit ? "Saving..." : "Save Changes"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline-light"
+                    onClick={() => setEditingItem(null)}
                   >
-                    <option value={0}>0%</option>
-                    <option value={5}>5%</option>
-                    <option value={12}>12%</option>
-                    <option value={18}>18%</option>
-                    <option value={28}>28%</option>
-                  </select>
+                    Cancel
+                  </button>
                 </div>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label small fw-bold">Description</label>
-                <textarea
-                  rows="2"
-                  className="form-control form-control-sm"
-                  value={editingItem.description}
-                  onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
-                />
-              </div>
-
-              <div className="d-flex gap-2">
-                <button type="submit" className="btn btn-warning flex-grow-1" disabled={savingEdit}>
-                  {savingEdit ? "Saving..." : "Save Changes"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setEditingItem(null)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
+              </form>
+            </div>
+          </section>
         </div>
       )}
     </div>

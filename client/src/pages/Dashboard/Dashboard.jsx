@@ -76,9 +76,27 @@ const Dashboard = () => {
 
   if (loading) {
     return (
-      <div className="dashboard-loading">
-        <div className="spinner-border text-warning" role="status"></div>
-        <div>Loading dashboard analytics...</div>
+      <div className="dashboard-wrapper">
+        <div className="dashboard-container placeholder-glow">
+          <div className="card bg-dark border-secondary p-4 mb-4 rounded-4">
+            <span className="placeholder col-4 mb-2 rounded"></span>
+            <span className="placeholder col-6 rounded"></span>
+          </div>
+          <div className="row g-3 mb-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <div key={idx} className="col-md-6 col-xl-3">
+                <div className="card bg-dark border-secondary p-3 rounded-4">
+                  <span className="placeholder col-6 mb-2 rounded"></span>
+                  <span className="placeholder col-8 py-2 rounded"></span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="card bg-dark border-secondary p-4 rounded-4" style={{ height: "220px" }}>
+            <span className="placeholder col-3 mb-3 rounded"></span>
+            <span className="placeholder col-12 h-75 rounded"></span>
+          </div>
+        </div>
       </div>
     );
   }

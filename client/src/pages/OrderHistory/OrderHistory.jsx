@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import "./OrderHistory.css";
 import { AppContext } from "../../context/AppContext";
 import { latestOrder, refundOrder, summarizeOrders } from "../../service/OrderService";
+import { fetchCustomerLedger } from "../../service/CustomerService";
 import ReceiptPopup from "../../components/ReceiptPopup/ReceiptPopup";
 import { formatInrExact } from "../../util/formatCurrency";
 import toast from "react-hot-toast";
@@ -41,6 +42,29 @@ const OrderHistory = () => {
   const [refundReason, setRefundReason] = useState("Customer returned item");
   const [refundBusy, setRefundBusy] = useState(false);
   const [refundError, setRefundError] = useState("");
+  const [customerLedger, setCustomerLedger] = useState(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+
+  const openCustomerLedger = async (order) => {
+    const phone = (order?.phoneNumber || "").trim();
+    if (!phone) return;
+    setLedgerLoading(true);
+    setCustomerLedger({ name: order.customerName, phoneNumber: phone, customer: null, orders: [] });
+    try {
+      const res = await fetchCustomerLedger(phone);
+      setCustomerLedger({
+        name: res.data?.customer?.name || order.customerName,
+        phoneNumber: phone,
+        customer: res.data?.customer || null,
+        orders: Array.isArray(res.data?.orders) ? res.data.orders : [],
+      });
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not load customer history");
+      setCustomerLedger(null);
+    } finally {
+      setLedgerLoading(false);
+    }
+  };
 
   const currentFilters = {
     paymentMethod: paymentFilter,
@@ -362,7 +386,34 @@ const OrderHistory = () => {
         </div>
       )}
       {!loading && !fetchError && orders.length === 0 && (
-        <div className="text-center py-4 text-light">No order found</div>
+        <div className="card bg-dark border-secondary text-center p-5 my-3">
+          <i className="bi bi-receipt-cutoff text-warning fs-1 mb-2"></i>
+          <h5 className="text-light mb-1">
+            {hasActiveFilters ? "No orders match these filters" : "No orders recorded yet"}
+          </h5>
+          <p className="text-secondary small mb-3">
+            {hasActiveFilters
+              ? "Try widening your date range or clearing the search/payment filters."
+              : "Completed and pending bills from POS Billing will appear here."}
+          </p>
+          {hasActiveFilters && (
+            <div>
+              <button
+                type="button"
+                className="btn btn-outline-warning btn-sm"
+                onClick={() => {
+                  setSearchValue("");
+                  setPaymentFilter("ALL");
+                  setStatusFilter("ALL");
+                  setFromDate("");
+                  setToDate("");
+                }}
+              >
+                <i className="bi bi-arrow-counterclockwise me-1"></i>Reset Filters
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {!loading && orders.length > 0 && (
@@ -388,9 +439,24 @@ const OrderHistory = () => {
                     <tr key={order.orderId}>
                       <td className="small">{order.orderId}</td>
                       <td>
-                        {order.customerName}
-                        <br />
-                        <small className="text-secondary">{order.phoneNumber}</small>
+                        {order.phoneNumber ? (
+                          <button
+                            type="button"
+                            className="btn btn-link p-0 text-start text-info text-decoration-none fw-semibold"
+                            onClick={() => openCustomerLedger(order)}
+                            title="View customer purchase history & loyalty ledger"
+                          >
+                            {order.customerName}
+                            <br />
+                            <small className="text-secondary">{order.phoneNumber}</small>
+                          </button>
+                        ) : (
+                          <>
+                            {order.customerName}
+                            <br />
+                            <small className="text-secondary">{order.phoneNumber}</small>
+                          </>
+                        )}
                       </td>
                       <td className="small">{formatItems(order.items)}</td>
                       <td>
@@ -659,6 +725,116 @@ const OrderHistory = () => {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {customerLedger && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.72)", zIndex: 1060 }}
+          onClick={() => setCustomerLedger(null)}
+        >
+          <section
+            className="card bg-dark text-light border border-secondary rounded-4 shadow-lg w-100"
+            style={{ maxWidth: "640px", maxHeight: "85vh" }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-body p-4 d-flex flex-column" style={{ maxHeight: "85vh" }}>
+              <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                  <h5 className="mb-1 fw-bold text-warning">
+                    <i className="bi bi-person-vcard me-2"></i>
+                    {customerLedger.name || "Customer Ledger"}
+                  </h5>
+                  <div className="small text-secondary">{customerLedger.phoneNumber}</div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-close btn-close-white"
+                  aria-label="Close"
+                  onClick={() => setCustomerLedger(null)}
+                />
+              </div>
+
+              {customerLedger.customer && (
+                <div className="row g-2 mb-3">
+                  <div className="col-4">
+                    <div className="bg-secondary bg-opacity-10 border border-secondary rounded-3 p-2 text-center">
+                      <div className="small text-secondary">Loyalty Points</div>
+                      <div className="fw-bold text-info fs-5">{customerLedger.customer.loyaltyPoints ?? 0}</div>
+                    </div>
+                  </div>
+                  <div className="col-4">
+                    <div className="bg-secondary bg-opacity-10 border border-secondary rounded-3 p-2 text-center">
+                      <div className="small text-secondary">Visits</div>
+                      <div className="fw-bold text-light fs-5">{customerLedger.customer.visitCount ?? customerLedger.orders.length}</div>
+                    </div>
+                  </div>
+                  <div className="col-4">
+                    <div className="bg-secondary bg-opacity-10 border border-secondary rounded-3 p-2 text-center">
+                      <div className="small text-secondary">Total Spent</div>
+                      <div className="fw-bold text-warning fs-5">
+                        {formatInrExact(customerLedger.customer.totalSpent ?? 0, 0)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="overflow-y-auto flex-grow-1 pe-1">
+                {ledgerLoading ? (
+                  <div className="text-center py-4 text-secondary">Loading customer bills...</div>
+                ) : customerLedger.orders.length === 0 ? (
+                  <div className="text-center py-4 text-secondary">No past orders found for this phone number.</div>
+                ) : (
+                  <div className="d-flex flex-column gap-2">
+                    {customerLedger.orders.map((ord) => {
+                      const st = ord.paymentDetails?.status || "PENDING";
+                      return (
+                        <div
+                          key={ord.orderId}
+                          className="p-3 bg-secondary bg-opacity-10 border border-secondary rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-2"
+                        >
+                          <div>
+                            <div className="fw-semibold text-light small">{ord.orderId}</div>
+                            <div className="text-secondary" style={{ fontSize: "0.75rem" }}>
+                              {formatDate(ord.createdAt)} • {ord.paymentMethod} • {formatItems(ord.items)}
+                            </div>
+                            <div className="mt-1 d-flex gap-2 align-items-center" style={{ fontSize: "0.75rem" }}>
+                              <span className={`badge ${st === "COMPLETED" ? "bg-success" : st === "REFUNDED" ? "bg-secondary" : "bg-warning text-dark"}`}>
+                                {st}
+                              </span>
+                              {Number(ord.loyaltyPointsEarned) > 0 && (
+                                <span className="text-info">+{ord.loyaltyPointsEarned} pts</span>
+                              )}
+                              {Number(ord.loyaltyPointsRedeemed) > 0 && (
+                                <span className="text-warning">-{ord.loyaltyPointsRedeemed} redeemed</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-end">
+                            <div className="fw-bold text-warning">{formatInrExact(ord.grandTotal)}</div>
+                            <button
+                              type="button"
+                              className="btn btn-outline-warning btn-sm mt-1"
+                              onClick={() => {
+                                setCustomerLedger(null);
+                                setSelectedReceipt(ord);
+                              }}
+                            >
+                              <i className="bi bi-receipt me-1"></i>Receipt
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
           </section>
         </div>
       )}

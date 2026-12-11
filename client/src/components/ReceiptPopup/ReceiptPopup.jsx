@@ -134,6 +134,8 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
               {(orderDetails.items || []).map((item, index) => {
                 const quantity = Number(item.quantity) || 0;
                 const unitPrice = Number(item.price) || 0;
+                const lineDiscount = Number(item.lineDiscountAmount) || 0;
+                const lineTotal = Math.max(0, unitPrice * quantity - lineDiscount);
                 return (
                   <div className="receipt-item" key={item.id || item.itemId || `${item.name}-${index}`}>
                     <div className="receipt-item-name">
@@ -141,10 +143,11 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
                       <small>
                         {formatInrExact(unitPrice)} each
                         {Number(item.gstRate) > 0 ? ` • ${item.gstRate}% GST` : ""}
+                        {lineDiscount > 0 ? ` • -${formatInrExact(lineDiscount)} off` : ""}
                       </small>
                     </div>
                     <span className="receipt-item-qty">×{quantity}</span>
-                    <span className="receipt-item-total">{formatInrExact(unitPrice * quantity)}</span>
+                    <span className="receipt-item-total">{formatInrExact(lineTotal)}</span>
                   </div>
                 );
               })}
@@ -171,6 +174,16 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
               <span>GST</span>
               <span>{formatInrExact(orderDetails.tax)}</span>
             </div>
+            {Math.abs(Number(orderDetails.roundOffAmount) || 0) > 0.001 && (
+              <div>
+                <span>Round Off</span>
+                <span>
+                  {Number(orderDetails.roundOffAmount) >= 0
+                    ? `+${formatInrExact(orderDetails.roundOffAmount)}`
+                    : `−${formatInrExact(Math.abs(Number(orderDetails.roundOffAmount)))}`}
+                </span>
+              </div>
+            )}
             <div className="receipt-grand-total">
               <strong>{isRefunded ? "Refunded Total" : "Total Paid"}</strong>
               <strong>{formatInrExact(orderDetails.grandTotal)}</strong>

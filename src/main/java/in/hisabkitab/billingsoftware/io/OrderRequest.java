@@ -24,6 +24,7 @@ public class OrderRequest {
     private Double cashAmount;
     private Double upiAmount;
     private Double cashTendered;
+    private Boolean applyRoundOff;
 
     @Builder
     @AllArgsConstructor
@@ -34,5 +35,7 @@ public class OrderRequest {
         private String name;
         private Double price;
         private Integer quantity;
+        private Double customUnitPrice;
+        private Double lineDiscountAmount;
     }
 }

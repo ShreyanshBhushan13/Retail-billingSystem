@@ -144,6 +144,26 @@ public class CategoryServiceImpl implements CategoryService {
                 .forEach(item -> itemService.restoreItem(item.getItemId()));
     }
 
+    @Override
+    @Transactional
+    public int generateMissingImages() {
+        String storeId = StoreContext.getStoreId();
+        List<CategoryEntity> categories = categoryRepository.findActiveCategoriesByStoreId(storeId);
+        int updated = 0;
+        for (CategoryEntity category : categories) {
+            String url = category.getImgUrl();
+            if (url == null || url.isBlank()) {
+                String resolved = imageResolverService.resolveCategoryImageUrl(category.getName());
+                if (resolved != null && !resolved.isBlank()) {
+                    category.setImgUrl(resolved);
+                    categoryRepository.save(category);
+                    updated++;
+                }
+            }
+        }
+        return updated;
+    }
+
     private CategoryResponse convertToResponse(CategoryEntity newCategory) {
        Integer itemsCount = Boolean.TRUE.equals(newCategory.getArchived())
                ? itemRepository.countByCategoryId(newCategory.getId())

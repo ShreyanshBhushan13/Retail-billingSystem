@@ -692,6 +692,56 @@ class MultiStoreIsolationIntegrationTest {
         mockMvc.perform(delete("/admin/categories/{categoryId}/permanent", tempCatId)
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isNoContent());
+
+        // 18. Admin-only line discount/price override, checkout round-off, customer ledger & bulk missing photos
+        JsonNode adminCustomOrder = postJson("/orders", tokenA, Map.of(
+                "customerName", "Kiran",
+                "phoneNumber", "9876543211",
+                "paymentMethod", "CASH",
+                "applyRoundOff", true,
+                "cartItems", List.of(Map.of(
+                        "itemId", itemAId,
+                        "name", "Vitamin C Strip",
+                        "price", 150,
+                        "customUnitPrice", 149.40,
+                        "lineDiscountAmount", 10.0,
+                        "quantity", 1
+                ))
+        ), 201);
+        assertEquals(Math.round(adminCustomOrder.path("grandTotal").asDouble()),
+                adminCustomOrder.path("grandTotal").asDouble());
+
+        // Cashier cannot override unit price or apply line discount
+        mockMvc.perform(post("/orders")
+                        .header("Authorization", "Bearer " + meeraToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "customerName", "Cashier Test",
+                                "phoneNumber", "9822223333",
+                                "paymentMethod", "CASH",
+                                "cartItems", List.of(Map.of(
+                                        "itemId", itemBId,
+                                        "name", "USB-C Fast Cable",
+                                        "price", 499,
+                                        "lineDiscountAmount", 50.0,
+                                        "quantity", 1
+                                ))
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        JsonNode ledger = getJson("/customers/9876543211/orders", tokenA);
+        assertTrue(ledger.path("orders").isArray() && ledger.path("orders").size() >= 2);
+        assertEquals("9876543211", ledger.path("customer").path("phoneNumber").asText());
+
+        mockMvc.perform(post("/admin/items/generate-missing-images")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedCount").isNumber());
+
+        mockMvc.perform(post("/admin/categories/generate-missing-images")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedCount").isNumber());
     }
 
     private JsonNode postJson(String url, Map<String, Object> body, int expectedStatus) throws Exception {

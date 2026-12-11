@@ -46,15 +46,22 @@ const CardSummary = ({
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState(null);
 
-  // Cash tendered & Split payment
+  // Cash tendered & Split payment & Round-off
   const [cashTendered, setCashTendered] = useState("");
   const [splitMode, setSplitMode] = useState(false);
   const [splitCashAmount, setSplitCashAmount] = useState("");
+  const [applyRoundOff, setApplyRoundOff] = useState(true);
 
-  const subtotal = CardItems.reduce((total, item) => total + item.price * item.quantity, 0);
+  const subtotal = CardItems.reduce((total, item) => {
+    const gross = item.price * item.quantity;
+    const lineDisc = Math.min(gross, Math.max(0, Number(item.lineDiscountAmount) || 0));
+    return total + (gross - lineDisc);
+  }, 0);
   const rawTax = CardItems.reduce((sum, item) => {
+    const gross = item.price * item.quantity;
+    const lineDisc = Math.min(gross, Math.max(0, Number(item.lineDiscountAmount) || 0));
     const rate = item.gstRate ?? 5;
-    return sum + item.price * item.quantity * (rate / 100);
+    return sum + (gross - lineDisc) * (rate / 100);
   }, 0);
 
   const promoDiscount = appliedPromo?.calculatedDiscount || 0;
@@ -68,7 +75,10 @@ const CardSummary = ({
   const totalDiscount = Math.min(subtotal, promoDiscount + loyaltyDiscount);
   const netSubtotal = Math.max(0, subtotal - totalDiscount);
   const tax = subtotal > 0 ? rawTax * (netSubtotal / subtotal) : 0;
-  const grandTotal = netSubtotal + tax;
+  const rawGrandTotal = netSubtotal + tax;
+  const roundedGrandTotal = Math.round(rawGrandTotal);
+  const roundOffAmount = applyRoundOff ? Number((roundedGrandTotal - rawGrandTotal).toFixed(2)) : 0;
+  const grandTotal = applyRoundOff ? roundedGrandTotal : rawGrandTotal;
   const estimatedLoyaltyPoints = estimateEarnedLoyaltyPoints(loyaltyPolicy, grandTotal);
 
   const changeToReturn =
@@ -224,10 +234,18 @@ const CardSummary = ({
     const orderData = {
       customerName,
       phoneNumber: mobileNumber,
-      cartItems: CardItems,
+      cartItems: CardItems.map((item) => ({
+        itemId: item.itemId,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+        ...(item.customUnitPrice !== undefined ? { customUnitPrice: item.customUnitPrice } : {}),
+        ...(Number(item.lineDiscountAmount) > 0 ? { lineDiscountAmount: Number(item.lineDiscountAmount) } : {}),
+      })),
       subtotal,
       tax,
       grandTotal,
+      applyRoundOff,
       paymentMethod: paymentMode.toUpperCase(),
       promoCode: appliedPromo?.code || null,
       loyaltyPointsToRedeem: redeemedPointsCount,
@@ -436,6 +454,20 @@ const CardSummary = ({
         <div className="d-flex justify-content-between mb-1">
           <span className="text-light">GST (Item-wise):</span>
           <span className="text-light">₹{tax.toFixed(2)}</span>
+        </div>
+        <div className="d-flex justify-content-between align-items-center mb-1">
+          <label className="form-check-label text-secondary d-flex align-items-center gap-1" style={{ cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              className="form-check-input mt-0"
+              checked={applyRoundOff}
+              onChange={(e) => setApplyRoundOff(e.target.checked)}
+            />
+            <span>Round Off:</span>
+          </label>
+          <span className="text-secondary">
+            {roundOffAmount >= 0 ? `+₹${roundOffAmount.toFixed(2)}` : `-₹${Math.abs(roundOffAmount).toFixed(2)}`}
+          </span>
         </div>
         <div className="d-flex justify-content-between mb-1 fw-bold fs-6">
           <span className="text-warning">Grand Total:</span>

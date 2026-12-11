@@ -48,6 +48,10 @@ export const bulkImportItemsCsv = async (file) => {
   return await apiClient.post("/admin/items/bulk-import", formData);
 };
 
+export const generateMissingItemImages = async () => {
+  return await apiClient.post("/admin/items/generate-missing-images");
+};
+
 export const aiAutofillItem = async (file, name = "", categoryName = "", language = "English") => {
   const formData = new FormData();
   if (file) {

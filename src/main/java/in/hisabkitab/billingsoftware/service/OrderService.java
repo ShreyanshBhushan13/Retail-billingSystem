@@ -21,6 +21,7 @@ public interface OrderService {
     Long countByOrderDate(LocalDate date);
     Page<OrderResponse> getOrders(Pageable pageable, String searchValue, String paymentMethod, String status, LocalDate fromDate, LocalDate toDate);
     List<OrderResponse> findRecentOrders();
+    List<OrderResponse> findOrdersByPhone(String phoneNumber);
     DashboardResponse getDashboardAnalytics();
     DashboardResponse getDashboardAnalytics(Integer year);
     Map<String, Object> summarizeOrdersStructured();

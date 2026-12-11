@@ -292,6 +292,27 @@ public class ItemServiceImpl implements ItemService {
     }
 
     @Override
+    @Transactional
+    public int generateMissingImages() {
+        String storeId = StoreContext.getStoreId();
+        List<ItemEntity> items = itemRepository.findActiveItemsByStoreId(storeId);
+        int updated = 0;
+        for (ItemEntity item : items) {
+            String url = item.getImgUrl();
+            if (url == null || url.isBlank() || url.endsWith("auto-product-generic.svg")) {
+                String categoryName = item.getCategory() != null ? item.getCategory().getName() : "";
+                String resolved = imageResolverService.resolveItemImageUrl(item.getName(), categoryName);
+                if (resolved != null && !resolved.isBlank()) {
+                    item.setImgUrl(resolved);
+                    itemRepository.save(item);
+                    updated++;
+                }
+            }
+        }
+        return updated;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<ItemResponse> fetchArchivedItems() {
         return itemRepository.findArchivedItemsByStoreId(StoreContext.getStoreId())

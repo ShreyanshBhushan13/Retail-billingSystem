@@ -82,6 +82,20 @@ const DemandForecast = () => {
           </div>
         )}
 
+        {loading && !forecast && (
+          <div className="row g-3 mt-2 placeholder-glow">
+            {[1, 2, 3].map((idx) => (
+              <div key={idx} className="col-md-4">
+                <div className="card bg-dark border-secondary p-3 rounded-4">
+                  <span className="placeholder col-7 mb-2 rounded"></span>
+                  <span className="placeholder col-5 mb-2 rounded"></span>
+                  <span className="placeholder col-10 rounded"></span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {(forecast || loading) && <section className="forecast-stat-grid" aria-label="Forecast summary">
           <article className="forecast-stat-card">
             <span className="forecast-stat-icon"><i className="bi bi-box-seam" aria-hidden="true" /></span>

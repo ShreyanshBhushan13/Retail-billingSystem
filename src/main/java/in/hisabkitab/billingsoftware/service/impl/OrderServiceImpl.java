@@ -27,6 +27,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -105,8 +107,31 @@ public class OrderServiceImpl implements OrderService {
             item.setStockQuantity(available - cartItem.getQuantity());
             itemRepository.save(item);
 
-            double unitPrice = item.getPrice().doubleValue();
-            double lineTotal = unitPrice * cartItem.getQuantity();
+            double catalogPrice = item.getPrice().doubleValue();
+            double unitPrice = catalogPrice;
+            if (cartItem.getCustomUnitPrice() != null
+                    && Math.abs(cartItem.getCustomUnitPrice() - catalogPrice) > 0.009) {
+                if (!isCurrentActorAdmin()) {
+                    throw new BusinessException("Only Store Admins can adjust item prices at checkout");
+                }
+                if (cartItem.getCustomUnitPrice() < 0) {
+                    throw new BusinessException("Adjusted price cannot be negative");
+                }
+                unitPrice = roundTwo(cartItem.getCustomUnitPrice());
+            }
+
+            double lineGross = roundTwo(unitPrice * cartItem.getQuantity());
+            double lineDiscount = cartItem.getLineDiscountAmount() != null
+                    ? roundTwo(Math.max(0.0, cartItem.getLineDiscountAmount()))
+                    : 0.0;
+            if (lineDiscount > 0.0) {
+                if (!isCurrentActorAdmin()) {
+                    throw new BusinessException("Only Store Admins can apply per-item discounts");
+                }
+                lineDiscount = Math.min(lineDiscount, lineGross);
+            }
+
+            double lineTotal = roundTwo(Math.max(0.0, lineGross - lineDiscount));
             double gstRate = item.getGstRate() != null ? item.getGstRate() : 5.0;
             double lineTax = roundTwo(lineTotal * (gstRate / 100.0));
 
@@ -117,6 +142,7 @@ public class OrderServiceImpl implements OrderService {
                     .itemId(item.getItemId())
                     .name(item.getName())
                     .price(unitPrice)
+                    .lineDiscountAmount(lineDiscount)
                     .quantity(cartItem.getQuantity())
                     .gstRate(gstRate)
                     .taxAmount(lineTax)
@@ -146,7 +172,14 @@ public class OrderServiceImpl implements OrderService {
         discountAmount = roundTwo(Math.min(discountAmount, subtotal));
         double netSubtotal = roundTwo(Math.max(0.0, subtotal - discountAmount));
         double tax = subtotal > 0 ? roundTwo(rawTax * (netSubtotal / subtotal)) : 0.0;
-        double grandTotal = roundTwo(netSubtotal + tax);
+        double rawGrandTotal = roundTwo(netSubtotal + tax);
+        double roundOffAmount = 0.0;
+        double grandTotal = rawGrandTotal;
+        if (Boolean.TRUE.equals(request.getApplyRoundOff())) {
+            double roundedTotal = Math.round(rawGrandTotal);
+            roundOffAmount = roundTwo(roundedTotal - rawGrandTotal);
+            grandTotal = roundTwo(roundedTotal);
+        }
 
         PaymentDetails paymentDetails = buildPaymentDetails(paymentMethod, request, grandTotal);
 
@@ -159,6 +192,7 @@ public class OrderServiceImpl implements OrderService {
                 .subtotal(subtotal)
                 .discountAmount(discountAmount)
                 .tax(tax)
+                .roundOffAmount(roundOffAmount)
                 .grandTotal(grandTotal)
                 .promoCode(appliedPromo)
                 .loyaltyPointsRedeemed(redeemPoints)
@@ -419,6 +453,15 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public List<OrderResponse> findRecentOrders() {
         return orderEntityRepository.findRecentOrdersForStore(StoreContext.getStoreId(), PageRequest.of(0, 5))
+                .stream()
+                .map(this::convertToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<OrderResponse> findOrdersByPhone(String phoneNumber) {
+        if (phoneNumber == null || phoneNumber.isBlank()) return List.of();
+        return orderEntityRepository.findByStoreIdAndPhoneNumberOrderByCreatedAtDesc(StoreContext.getStoreId(), phoneNumber.trim())
                 .stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
@@ -980,6 +1023,7 @@ public class OrderServiceImpl implements OrderService {
                 .subtotal(order.getSubtotal())
                 .discountAmount(order.getDiscountAmount() != null ? order.getDiscountAmount() : 0.0)
                 .tax(order.getTax())
+                .roundOffAmount(order.getRoundOffAmount() != null ? order.getRoundOffAmount() : 0.0)
                 .grandTotal(order.getGrandTotal())
                 .promoCode(order.getPromoCode())
                 .loyaltyPointsRedeemed(order.getLoyaltyPointsRedeemed() != null ? order.getLoyaltyPointsRedeemed() : 0)
@@ -1009,10 +1053,17 @@ public class OrderServiceImpl implements OrderService {
                 .itemId(item.getItemId())
                 .name(item.getName())
                 .price(item.getPrice())
+                .lineDiscountAmount(item.getLineDiscountAmount() != null ? item.getLineDiscountAmount() : 0.0)
                 .quantity(item.getQuantity())
                 .gstRate(item.getGstRate())
                 .taxAmount(item.getTaxAmount())
                 .build();
+    }
+
+    private boolean isCurrentActorAdmin() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
     private double roundTwo(double value) {

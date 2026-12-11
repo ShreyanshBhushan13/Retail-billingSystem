@@ -16,5 +16,6 @@ public interface CategoryService {
     void delete(String categoryId);
     void permanentlyDeleteArchived(String categoryId);
     void restore(String categoryId);
+    int generateMissingImages();
 
 }

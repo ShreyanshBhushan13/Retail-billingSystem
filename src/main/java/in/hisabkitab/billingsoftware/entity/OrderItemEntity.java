@@ -19,6 +19,7 @@ public class OrderItemEntity {
     private String itemId;
     private String name;
     private Double price;
+    private Double lineDiscountAmount;
     private Integer quantity;
     private Double gstRate;
     private Double taxAmount;

@@ -7,3 +7,7 @@ export const lookupCustomerByPhone = async (phone) => {
 export const fetchTopCustomers = async () => {
   return await apiClient.get("/customers/top");
 };
+
+export const fetchCustomerLedger = async (phone) => {
+  return await apiClient.get(`/customers/${encodeURIComponent(phone)}/orders`);
+};

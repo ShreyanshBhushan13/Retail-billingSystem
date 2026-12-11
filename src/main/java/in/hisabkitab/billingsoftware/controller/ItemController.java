@@ -118,4 +118,9 @@ public class ItemController {
     public void permanentlyDeleteItem(@PathVariable String itemId) {
         itemService.permanentlyDeleteArchivedItem(itemId);
     }
+
+    @PostMapping("/admin/items/generate-missing-images")
+    public Map<String, Integer> generateMissingImages() {
+        return Map.of("updatedCount", itemService.generateMissingImages());
+    }
 }

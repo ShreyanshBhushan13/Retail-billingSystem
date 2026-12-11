@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { AppContext } from "../../context/AppContext";
 import { sendMultimodalChat } from "../../service/AiService";
@@ -162,6 +163,7 @@ const pickVoiceForLocale = (locale) => {
 
 const AiChatbot = ({ compact = false }) => {
   const { language, languageMeta, t } = useContext(AppContext);
+  const navigate = useNavigate();
   const [messages, setMessages] = useState([
     {
       role: "assistant",
@@ -475,7 +477,8 @@ const AiChatbot = ({ compact = false }) => {
       );
       if (!mountedRef.current) return;
       const reply = res.data?.answer || "No response generated.";
-      setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
+      const actions = Array.isArray(res.data?.actions) ? res.data.actions : [];
+      setMessages((prev) => [...prev, { role: "assistant", text: reply, actions }]);
       if (voiceReplyEnabled || voiceModeRef.current || spokenTrigger) {
         speakText(reply, nextIdx);
       }
@@ -669,6 +672,22 @@ const AiChatbot = ({ compact = false }) => {
                 <AssistantAnswer text={msg.text} />
               ) : (
                 <div className="ai-user-message">{msg.text}</div>
+              )}
+              {msg.role === "assistant" && !msg.isError && Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                <div className="d-flex flex-wrap gap-1 mt-2 mb-1">
+                  {msg.actions.map((act, aIdx) => (
+                    <button
+                      key={`${act.route}-${aIdx}`}
+                      type="button"
+                      className="btn btn-outline-warning btn-sm py-0 px-2"
+                      style={{ fontSize: "0.72rem" }}
+                      onClick={() => navigate(act.route)}
+                    >
+                      <i className="bi bi-arrow-up-right-circle me-1"></i>
+                      {act.label}
+                    </button>
+                  ))}
+                </div>
               )}
               {msg.role === "assistant" && !msg.isError && (
                 <button

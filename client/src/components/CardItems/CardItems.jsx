@@ -1,9 +1,11 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 import "./CardItems.css";
 
 const CardItems = () => {
-  const { CardItems, removeFromCart, updateQuantity, t } = useContext(AppContext);
+  const { CardItems, removeFromCart, updateQuantity, updateCartLine, auth, t } = useContext(AppContext);
+  const isAdmin = auth?.role === "ROLE_ADMIN";
+  const [editingLineId, setEditingLineId] = useState(null);
 
   return (
     <div className="p-2 h-100 overflow-y-auto">
@@ -11,47 +13,104 @@ const CardItems = () => {
         <p className="text-center text-light mt-3">{t("pos_cart_empty")}</p>
       ) : (
         <div className="cart-item-list">
-          {CardItems.map((item) => (
-            <div key={item.itemId} className="cart-item mb-2 p-2 bg-dark rounded">
-              <div className="d-flex justify-content-between align-items-center mb-1">
-                <div>
-                  <h6 className="mb-0 text-light">{item.name}</h6>
-                  <small className="text-secondary">
-                    ₹{Number(item.price).toFixed(2)} • GST {item.gstRate ?? 5}%
-                  </small>
+          {CardItems.map((item) => {
+            const lineGross = (Number(item.price) || 0) * (Number(item.quantity) || 0);
+            const lineDiscount = Math.min(lineGross, Math.max(0, Number(item.lineDiscountAmount) || 0));
+            const lineNet = Math.max(0, lineGross - lineDiscount);
+            const isEditing = isAdmin && editingLineId === item.itemId;
+            return (
+              <div key={item.itemId} className="cart-item mb-2 p-2 bg-dark rounded">
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <div>
+                    <h6 className="mb-0 text-light">{item.name}</h6>
+                    <small className="text-secondary">
+                      ₹{Number(item.price).toFixed(2)} • GST {item.gstRate ?? 5}%
+                      {lineDiscount > 0 && <span className="text-success ms-1">• -₹{lineDiscount.toFixed(2)}</span>}
+                    </small>
+                  </div>
+                  <p className="mb-0 text-light fw-bold">
+                    ₹{lineNet.toFixed(2)}
+                  </p>
                 </div>
-                <p className="mb-0 text-light fw-bold">
-                  ₹{(item.price * item.quantity).toFixed(2)}
-                </p>
-              </div>
-              <div className="d-flex justify-content-between align-items-center">
-                <div className="d-flex align-items-center gap-2">
-                  <button
-                    className="btn btn-danger btn-sm"
-                    onClick={() => updateQuantity(item.itemId, item.quantity - 1)}
-                    disabled={item.quantity === 1}
-                  >
-                    <i className="bi bi-dash"></i>
-                  </button>
-                  <span className="text-light">{item.quantity}</span>
-                  <button
-                    className="btn btn-primary btn-sm"
-                    onClick={() => updateQuantity(item.itemId, item.quantity + 1)}
-                    disabled={item.stockQuantity !== undefined && item.quantity >= item.stockQuantity}
-                  >
-                    <i className="bi bi-plus"></i>
-                  </button>
+                {isEditing && (
+                  <div className="row g-2 mb-2 pt-1 border-top border-secondary">
+                    <div className="col-6">
+                      <label className="form-label mb-0 text-secondary" style={{ fontSize: "0.7rem" }}>
+                        Unit Price (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="form-control form-control-sm bg-black text-light border-secondary"
+                        value={item.price}
+                        onChange={(e) => {
+                          const val = Math.max(0, Number(e.target.value) || 0);
+                          updateCartLine(item.itemId, { price: val, customUnitPrice: val });
+                        }}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label mb-0 text-secondary" style={{ fontSize: "0.7rem" }}>
+                        Line Discount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={lineGross}
+                        step="0.01"
+                        className="form-control form-control-sm bg-black text-light border-secondary"
+                        value={item.lineDiscountAmount ?? ""}
+                        placeholder="0.00"
+                        onChange={(e) => {
+                          const val = Math.min(lineGross, Math.max(0, Number(e.target.value) || 0));
+                          updateCartLine(item.itemId, { lineDiscountAmount: val });
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+                <div className="d-flex justify-content-between align-items-center">
+                  <div className="d-flex align-items-center gap-2">
+                    <button
+                      className="btn btn-danger btn-sm"
+                      onClick={() => updateQuantity(item.itemId, item.quantity - 1)}
+                      disabled={item.quantity === 1}
+                    >
+                      <i className="bi bi-dash"></i>
+                    </button>
+                    <span className="text-light">{item.quantity}</span>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() => updateQuantity(item.itemId, item.quantity + 1)}
+                      disabled={item.stockQuantity !== undefined && item.quantity >= item.stockQuantity}
+                    >
+                      <i className="bi bi-plus"></i>
+                    </button>
+                  </div>
+                  <div className="d-flex align-items-center gap-1">
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isEditing ? "btn-warning" : "btn-outline-warning"}`}
+                        onClick={() => setEditingLineId(isEditing ? null : item.itemId)}
+                        title="Admin: adjust price or line discount"
+                      >
+                        <i className="bi bi-tag"></i>
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-outline-danger btn-sm"
+                      style={{ width: "auto" }}
+                      onClick={() => removeFromCart(item.itemId)}
+                    >
+                      <i className="bi bi-trash"></i>
+                    </button>
+                  </div>
                 </div>
-                <button
-                  className="btn btn-outline-danger btn-sm"
-                  style={{ width: "auto" }}
-                  onClick={() => removeFromCart(item.itemId)}
-                >
-                  <i className="bi bi-trash"></i>
-                </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

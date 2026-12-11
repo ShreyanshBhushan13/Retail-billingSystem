@@ -20,6 +20,7 @@ public class OrderResponse {
     private Double subtotal;
     private Double discountAmount;
     private Double tax;
+    private Double roundOffAmount;
     private Double grandTotal;
     private String promoCode;
     private Integer loyaltyPointsRedeemed;
@@ -38,6 +39,7 @@ public class OrderResponse {
         private String itemId;
         private String name;
         private Double price;
+        private Double lineDiscountAmount;
         private Integer quantity;
         private Double gstRate;
         private Double taxAmount;

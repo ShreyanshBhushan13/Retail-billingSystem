@@ -17,6 +17,7 @@ public interface ItemService {
     void archiveCategoryItem(String itemId);
     void restoreItem(String itemId);
     List<ItemResponse> fetchArchivedItems();
+    int generateMissingImages();
     ItemResponse updateStock(String itemId, Integer stockQuantity, Integer lowStockThreshold);
     List<ItemResponse> receiveStock(List<StockReceiptLine> lines);
     List<ItemResponse> receiveStock(List<StockReceiptLine> lines, String movementType, String reference);
