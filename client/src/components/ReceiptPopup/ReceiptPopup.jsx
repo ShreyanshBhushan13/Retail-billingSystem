@@ -25,6 +25,14 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
   const storePhone = (storeSettings?.phone || "").trim();
   const storeEmail = (storeSettings?.email || "").trim();
 
+  const totalDiscount = Number(orderDetails.discountAmount) || 0;
+  const redeemedPts = Number(orderDetails.loyaltyPointsRedeemed) || 0;
+  const pointVal = Number(storeSettings?.loyaltyPointValue) || 1;
+  const loyaltyDiscount = redeemedPts > 0
+    ? Math.min(totalDiscount, Number((redeemedPts * pointVal).toFixed(2)))
+    : 0;
+  const promoDiscount = Math.max(0, Number((totalDiscount - loyaltyDiscount).toFixed(2)));
+
   return (
     <div
       className="receipt-popup-overlay"
@@ -167,10 +175,16 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
               <span>Subtotal</span>
               <span>{formatInrExact(orderDetails.subtotal)}</span>
             </div>
-            {Number(orderDetails.discountAmount) > 0 && (
+            {promoDiscount > 0 && (
               <div className="receipt-discount">
-                <span>Discount{orderDetails.promoCode ? ` (${orderDetails.promoCode})` : ""}</span>
-                <span>−{formatInrExact(orderDetails.discountAmount)}</span>
+                <span>Coupon Discount{orderDetails.promoCode ? ` (${orderDetails.promoCode})` : ""}</span>
+                <span>−{formatInrExact(promoDiscount)}</span>
+              </div>
+            )}
+            {loyaltyDiscount > 0 && (
+              <div className="receipt-discount">
+                <span>Loyalty Redeemed ({redeemedPts} pts)</span>
+                <span>−{formatInrExact(loyaltyDiscount)}</span>
               </div>
             )}
             <div>

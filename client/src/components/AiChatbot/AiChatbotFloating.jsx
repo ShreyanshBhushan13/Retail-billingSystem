@@ -30,11 +30,12 @@ const AiChatbotFloating = () => {
         <div
           className="card bg-dark border border-warning shadow-lg mb-2"
           style={{
-            width: expanded ? "min(760px, calc(100vw - 24px))" : "min(500px, calc(100vw - 24px))",
-            height: expanded ? "calc(100vh - 96px)" : "min(640px, calc(100vh - 96px))",
+            width: expanded ? "min(880px, calc(100vw - 32px))" : "min(500px, calc(100vw - 24px))",
+            height: expanded ? "calc(100vh - 90px)" : "min(620px, calc(100vh - 96px))",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
+            borderRadius: "16px",
             transition: "width 0.18s ease, height 0.18s ease",
           }}
         >
@@ -65,7 +66,7 @@ const AiChatbotFloating = () => {
             </div>
           </div>
           <div
-            className="p-2"
+            className={expanded ? "p-3" : "p-2"}
             style={{
               flex: "1 1 auto",
               minHeight: 0,
@@ -74,7 +75,7 @@ const AiChatbotFloating = () => {
               overflow: "hidden",
             }}
           >
-            <AiChatbot compact />
+            <AiChatbot compact={!expanded} />
           </div>
         </div>
       )}

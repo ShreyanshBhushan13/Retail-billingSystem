@@ -114,7 +114,7 @@ const Login = () => {
               className="auth-logo mb-2"
             />
             <p className="text-muted small mb-0">
-              {showRecovery ? "Reset store admin password" : t("auth_intro")}
+              {showRecovery ? t("auth_reset_subtitle") : t("auth_intro")}
             </p>
           </div>
 
@@ -122,7 +122,7 @@ const Login = () => {
             <form onSubmit={onRecoverySubmit}>
               <div className="mb-2">
                 <label className="form-label small fw-semibold text-secondary mb-1" htmlFor="recovery-email">
-                  Admin email
+                  {t("auth_admin_email")}
                 </label>
                 <input
                   id="recovery-email"
@@ -138,7 +138,7 @@ const Login = () => {
 
               <div className="mb-2">
                 <label className="form-label small fw-semibold text-secondary mb-1" htmlFor="recovery-code">
-                  Store Recovery Code
+                  {t("auth_recovery_code")}
                 </label>
                 <input
                   id="recovery-code"
@@ -153,7 +153,7 @@ const Login = () => {
 
               <div className="mb-3">
                 <label className="form-label small fw-semibold text-secondary mb-1" htmlFor="recovery-new-password">
-                  New password
+                  {t("auth_new_password")}
                 </label>
                 <input
                   id="recovery-new-password"
@@ -168,7 +168,7 @@ const Login = () => {
                   onChange={(event) => setRecovery((value) => ({ ...value, newPassword: event.target.value }))}
                 />
                 <div className="d-flex justify-content-between align-items-center mt-2">
-                  <span className="small text-muted">8 to 64 characters</span>
+                  <span className="small text-muted">{t("auth_password_chars")}</span>
                   <div className="form-check mb-0">
                     <input
                       className="form-check-input"
@@ -186,7 +186,7 @@ const Login = () => {
 
               <div className="d-grid">
                 <button type="submit" className="btn auth-submit-btn" disabled={recoveryLoading}>
-                  {recoveryLoading ? "Resetting password…" : "Reset admin password"}
+                  {recoveryLoading ? t("auth_resetting_btn") : t("auth_reset_btn")}
                 </button>
               </div>
             </form>
@@ -247,7 +247,7 @@ const Login = () => {
                       setShowRecovery(true);
                     }}
                   >
-                    Forgot password?
+                    {t("auth_forgot_password")}
                   </button>
                 </div>
               </div>
@@ -267,7 +267,7 @@ const Login = () => {
                 className="btn btn-link btn-sm p-0 auth-link"
                 onClick={() => setShowRecovery(false)}
               >
-                Back to sign in
+                {t("auth_back_signin")}
               </button>
             ) : (
               <>

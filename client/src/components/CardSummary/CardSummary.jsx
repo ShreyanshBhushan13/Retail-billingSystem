@@ -520,10 +520,16 @@ const CardSummary = ({
           <span className="text-light">Subtotal:</span>
           <span className="text-light">₹{subtotal.toFixed(2)}</span>
         </div>
-        {totalDiscount > 0 && (
+        {promoDiscount > 0 && (
           <div className="d-flex justify-content-between mb-1 text-success">
-            <span>Discount:</span>
-            <span>-₹{totalDiscount.toFixed(2)}</span>
+            <span>Coupon ({appliedPromo?.code || "Promo"}):</span>
+            <span>-₹{Math.min(subtotal, promoDiscount).toFixed(2)}</span>
+          </div>
+        )}
+        {loyaltyDiscount > 0 && (
+          <div className="d-flex justify-content-between mb-1 text-success">
+            <span>Loyalty ({redeemedPointsCount} pts):</span>
+            <span>-₹{Math.min(Math.max(0, subtotal - promoDiscount), loyaltyDiscount).toFixed(2)}</span>
           </div>
         )}
         <div className="d-flex justify-content-between mb-1">
@@ -713,138 +719,141 @@ const CardSummary = ({
       )}
       {/* Proper Retail UPI & Razorpay Scanner Terminal Modal */}
       {upiTerminal && (
-        <div className="receipt-popup-overlay text-dark">
-          <div className="receipt-popup" style={{ maxWidth: "440px" }}>
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h5 className="mb-0">
+        <div className="receipt-popup-overlay text-dark p-3">
+          <div
+            className="receipt-popup p-0 d-flex flex-column"
+            style={{ maxWidth: "440px", width: "100%", maxHeight: "92vh", overflow: "hidden", borderRadius: "16px" }}
+          >
+            <div className="d-flex justify-content-between align-items-center px-3 py-2 border-bottom bg-white" style={{ flexShrink: 0 }}>
+              <h6 className="mb-0 fw-bold">
                 <i className="bi bi-qr-code-scan text-primary me-2"></i>
                 UPI &amp; Razorpay Terminal
-              </h5>
+              </h6>
               <span className={`badge ${upiSecondsLeft < 60 ? "bg-danger" : "bg-dark"}`}>
                 Expires {formatTimer(upiSecondsLeft)}
               </span>
             </div>
 
-            <div className="d-flex align-items-center justify-content-between bg-light border rounded px-2 py-1 mb-2 small">
-              <span>
-                Gateway:{" "}
-                <strong className={upiTerminal.razorpayOrder?.demoMode ? "text-warning" : "text-success"}>
-                  {upiTerminal.razorpayOrder?.demoMode ? "Store UPI QR (Demo Mode)" : "Razorpay Live/Test Active"}
-                </strong>
-              </span>
-              <span className="text-muted">Order {upiTerminal.savedOrder.orderId}</span>
-            </div>
-
-            {!upiTerminal.razorpayOrder?.demoMode && (
-              <button
-                type="button"
-                className="btn btn-primary w-100 mb-3 fw-semibold"
-                onClick={handleLaunchRazorpayCheckout}
-                disabled={isProcessing}
-              >
-                <i className="bi bi-shield-check me-1"></i>
-                Open Razorpay UPI / QR Checkout (₹{Number(upiTerminal.upiAmount).toFixed(2)})
-              </button>
-            )}
-
-            {/* Scannable NPCI UPI QR */}
-            <div className="text-center border rounded p-3 bg-light mb-3">
-              <QRCodeSVG value={upiUri} size={156} level="M" />
-              <div className="mt-2 fw-bold fs-5 text-dark">
-                ₹{Number(upiTerminal.upiAmount).toFixed(2)}
+            <div className="p-3 overflow-y-auto flex-grow-1">
+              <div className="d-flex align-items-center justify-content-between bg-light border rounded px-2 py-1 mb-2" style={{ fontSize: "0.78rem" }}>
+                <span>
+                  Gateway:{" "}
+                  <strong className={upiTerminal.razorpayOrder?.demoMode ? "text-warning" : "text-success"}>
+                    {upiTerminal.razorpayOrder?.demoMode ? "Store UPI QR (Demo)" : "Razorpay Active"}
+                  </strong>
+                </span>
+                <span className="text-muted text-truncate ms-2" style={{ maxWidth: "150px" }}>
+                  {upiTerminal.savedOrder.orderId}
+                </span>
               </div>
-              <div className="small text-muted">
-                Payee VPA: <strong>{upiTerminal.razorpayOrder.merchantVpa || "retailpos@upi"}</strong>
-              </div>
-              <div className="small text-muted">
-                Scan with GPay, PhonePe, Paytm, or BHIM
-              </div>
-            </div>
 
-            {upiTerminal.razorpayOrder?.demoMode ? (
-              <>
-                {/* App selector */}
-                <div className="mb-2">
-                  <div className="small fw-bold mb-1">Customer Paid Via:</div>
-                  <div className="btn-group w-100">
-                    {UPI_APPS.map((app) => (
+              {!upiTerminal.razorpayOrder?.demoMode && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm w-100 mb-2 fw-semibold"
+                  onClick={handleLaunchRazorpayCheckout}
+                  disabled={isProcessing}
+                >
+                  <i className="bi bi-shield-check me-1"></i>
+                  Open Razorpay UPI / QR Checkout (₹{Number(upiTerminal.upiAmount).toFixed(2)})
+                </button>
+              )}
+
+              {/* Scannable NPCI UPI QR */}
+              <div className="text-center border rounded p-2 bg-light mb-2">
+                <QRCodeSVG value={upiUri} size={128} level="M" />
+                <div className="mt-1 fw-bold fs-5 text-dark">
+                  ₹{Number(upiTerminal.upiAmount).toFixed(2)}
+                </div>
+                <div className="text-muted" style={{ fontSize: "0.76rem" }}>
+                  Payee VPA: <strong>{upiTerminal.razorpayOrder.merchantVpa || "retailpos@upi"}</strong> • Scan with GPay, PhonePe, Paytm, BHIM
+                </div>
+              </div>
+
+              {upiTerminal.razorpayOrder?.demoMode && (
+                <>
+                  <div className="mb-2">
+                    <div className="small fw-bold mb-1">Customer Paid Via:</div>
+                    <div className="btn-group w-100">
+                      {UPI_APPS.map((app) => (
+                        <button
+                          key={app}
+                          type="button"
+                          className={`btn btn-sm ${selectedUpiApp === app ? "btn-primary" : "btn-outline-secondary"}`}
+                          onClick={() => setSelectedUpiApp(app)}
+                        >
+                          {app}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mb-2">
+                    <div className="d-flex justify-content-between align-items-center mb-1">
+                      <label className="form-label small fw-bold mb-0">
+                        UPI Reference / UTR #
+                      </label>
                       <button
-                        key={app}
                         type="button"
-                        className={`btn btn-sm ${selectedUpiApp === app ? "btn-primary" : "btn-outline-secondary"}`}
-                        onClick={() => setSelectedUpiApp(app)}
+                        className="btn btn-link btn-sm p-0 text-decoration-none"
+                        onClick={() => setUtrNumber(String(Math.floor(100000000000 + Math.random() * 899999999999)))}
                       >
-                        {app}
+                        Simulate UTR
                       </button>
-                    ))}
+                    </div>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Enter 12-digit UTR (e.g. 431982741052)"
+                      value={utrNumber}
+                      onChange={(e) => setUtrNumber(e.target.value)}
+                    />
                   </div>
-                </div>
 
-                {/* UTR Reference Number */}
-                <div className="mb-2">
-                  <div className="d-flex justify-content-between align-items-center mb-1">
-                    <label className="form-label small fw-bold mb-0">
-                      UPI Reference / UTR #
+                  <div className="form-check mb-1">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      id="upiConfirmCheck"
+                      checked={upiVerifiedChecked}
+                      onChange={(e) => setUpiVerifiedChecked(e.target.checked)}
+                    />
+                    <label className="form-check-label small" htmlFor="upiConfirmCheck">
+                      I confirm ₹{Number(upiTerminal.upiAmount).toFixed(2)} is received on the store UPI account
                     </label>
-                    <button
-                      type="button"
-                      className="btn btn-link btn-sm p-0 text-decoration-none"
-                      onClick={() => setUtrNumber(String(Math.floor(100000000000 + Math.random() * 899999999999)))}
-                    >
-                      Simulate UTR
-                    </button>
                   </div>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="Enter 12-digit UTR (e.g. 431982741052)"
-                    value={utrNumber}
-                    onChange={(e) => setUtrNumber(e.target.value)}
-                  />
-                </div>
+                </>
+              )}
+            </div>
 
-                {/* Cashier Confirmation Checkbox */}
-                <div className="form-check mb-3">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="upiConfirmCheck"
-                    checked={upiVerifiedChecked}
-                    onChange={(e) => setUpiVerifiedChecked(e.target.checked)}
-                  />
-                  <label className="form-check-label small" htmlFor="upiConfirmCheck">
-                    I confirm ₹{Number(upiTerminal.upiAmount).toFixed(2)} is received on the store UPI account
-                  </label>
-                </div>
-
-                <div className="d-flex gap-2">
+            <div className="px-3 py-2 border-top bg-white d-flex gap-2" style={{ flexShrink: 0 }}>
+              {upiTerminal.razorpayOrder?.demoMode ? (
+                <>
                   <button
-                    className="btn btn-success flex-grow-1"
+                    className="btn btn-success btn-sm flex-grow-1 fw-semibold"
                     onClick={handleConfirmUpiTerminal}
                     disabled={isProcessing || !upiVerifiedChecked || utrNumber.trim().length < 6}
                   >
                     Verify &amp; Complete Payment
                   </button>
                   <button
-                    className="btn btn-outline-danger"
+                    className="btn btn-outline-danger btn-sm"
                     onClick={handleCancelUpiTerminal}
                     disabled={isProcessing}
                   >
                     Cancel
                   </button>
-                </div>
-              </>
-            ) : (
-              <div className="d-flex gap-2">
+                </>
+              ) : (
                 <button
-                  className="btn btn-outline-danger w-100"
+                  className="btn btn-outline-danger btn-sm w-100"
                   onClick={handleCancelUpiTerminal}
                   disabled={isProcessing}
                 >
                   Cancel Order &amp; Restore Stock
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}

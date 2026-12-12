@@ -7,7 +7,20 @@
   flex-direction: column;
   gap: 12px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.ai-chat-thread::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ai-chat-thread::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ai-chat-thread::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
 }
 
 .ai-quick-prompts {
@@ -19,8 +32,13 @@
 .ai-quick-prompts.compact {
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ai-quick-prompts.compact::-webkit-scrollbar {
+  display: none;
 }
 
 .ai-quick-prompts.compact .ai-prompt-chip {

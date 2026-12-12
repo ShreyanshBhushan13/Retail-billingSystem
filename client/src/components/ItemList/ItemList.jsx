@@ -565,22 +565,22 @@ const ItemList = () => {
         >
           <section
             className="card bg-dark text-light border border-warning rounded-4 shadow-lg w-100"
-            style={{ maxWidth: "480px" }}
+            style={{ maxWidth: "540px", maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden" }}
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="card-body p-4">
-              <div className="d-flex justify-content-between align-items-center mb-3">
-                <h5 className="mb-0 text-warning fw-bold">Edit Item & Picture</h5>
-                <button
-                  type="button"
-                  className="btn-close btn-close-white"
-                  aria-label="Close"
-                  onClick={() => setEditingItem(null)}
-                />
-              </div>
-              <form onSubmit={handleSaveEdit}>
+            <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom border-secondary" style={{ flexShrink: 0 }}>
+              <h5 className="mb-0 text-warning fw-bold">Edit Item & Picture</h5>
+              <button
+                type="button"
+                className="btn-close btn-close-white"
+                aria-label="Close"
+                onClick={() => setEditingItem(null)}
+              />
+            </div>
+            <form onSubmit={handleSaveEdit} className="d-flex flex-column flex-grow-1" style={{ minHeight: 0 }}>
+              <div className="p-4 overflow-y-auto flex-grow-1">
                 <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
                   <img
                     src={
@@ -758,7 +758,7 @@ const ItemList = () => {
                   </div>
                 </div>
 
-                <div className="mb-3">
+                <div className="mb-2">
                   <label className="form-label small text-light text-opacity-75">Description</label>
                   <textarea
                     rows="2"
@@ -767,21 +767,21 @@ const ItemList = () => {
                     onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
                   />
                 </div>
+              </div>
 
-                <div className="d-flex gap-2">
-                  <button type="submit" className="btn btn-warning flex-grow-1 fw-semibold" disabled={savingEdit || aiFillingEdit}>
-                    {savingEdit ? "Saving..." : "Save Changes"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline-light"
-                    onClick={() => setEditingItem(null)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
+              <div className="d-flex gap-2 px-4 py-3 border-top border-secondary bg-dark" style={{ flexShrink: 0 }}>
+                <button type="submit" className="btn btn-warning flex-grow-1 fw-semibold" disabled={savingEdit || aiFillingEdit}>
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-light"
+                  onClick={() => setEditingItem(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
           </section>
         </div>
       )}

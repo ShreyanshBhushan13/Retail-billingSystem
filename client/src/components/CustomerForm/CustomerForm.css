@@ -31,11 +31,11 @@
 
 .loyalty-points-input {
   display: inline-flex;
-  min-width: 94px;
+  min-width: 118px;
   height: 34px;
   align-items: center;
   gap: 5px;
-  padding: 0 9px;
+  padding: 0 10px;
   border: 1px solid #59636b;
   border-radius: 9px;
   background: #171c20;
@@ -49,8 +49,8 @@
 }
 
 .loyalty-redeem-input {
-  width: 4.5ch;
-  min-width: 0;
+  width: 100%;
+  min-width: 6.5ch;
   padding: 0;
   border: 0;
   outline: 0;

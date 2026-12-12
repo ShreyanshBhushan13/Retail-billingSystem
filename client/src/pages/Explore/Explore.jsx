@@ -81,6 +81,14 @@ const Explore = () => {
     pendingOfflineOrders,
     syncingOffline,
     syncOfflineOrders,
+    customerName,
+    setCustomerName,
+    mobileNumber,
+    setMobileNumber,
+    loyaltyCustomer,
+    setLoyaltyCustomer,
+    redeemPoints,
+    setRedeemPoints,
     t,
     languageMeta,
   } = useContext(AppContext);
@@ -94,11 +102,6 @@ const Explore = () => {
   const [voiceListening, setVoiceListening] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceDraft, setVoiceDraft] = useState([]);
-
-  const [customerName, setCustomerName] = useState("");
-  const [mobileNumber, setMobileNumber] = useState("");
-  const [loyaltyCustomer, setLoyaltyCustomer] = useState(null);
-  const [redeemPoints, setRedeemPoints] = useState(0);
 
   useEffect(() => () => voiceRecognitionRef.current?.stop(), []);
 

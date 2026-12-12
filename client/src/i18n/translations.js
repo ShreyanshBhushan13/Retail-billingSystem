@@ -475,13 +475,105 @@ const COMPLETION_TRANSLATIONS = {
   },
 };
 
+const RECOVERY_TRANSLATIONS = {
+  en: {
+    auth_forgot_password: "Forgot password?",
+    auth_reset_subtitle: "Reset store admin password",
+    auth_admin_email: "Admin email",
+    auth_recovery_code: "Store Recovery Code",
+    auth_new_password: "New password",
+    auth_password_chars: "8 to 64 characters",
+    auth_reset_btn: "Reset admin password",
+    auth_resetting_btn: "Resetting password…",
+    auth_back_signin: "Back to sign in",
+  },
+  hi: {
+    auth_forgot_password: "पासवर्ड भूल गए?",
+    auth_reset_subtitle: "स्टोर एडमिन पासवर्ड रीसेट करें",
+    auth_admin_email: "एडमिन ईमेल",
+    auth_recovery_code: "स्टोर रिकवरी कोड",
+    auth_new_password: "नया पासवर्ड",
+    auth_password_chars: "8 से 64 अक्षर",
+    auth_reset_btn: "एडमिन पासवर्ड रीसेट करें",
+    auth_resetting_btn: "पासवर्ड रीसेट हो रहा है…",
+    auth_back_signin: "साइन इन पर वापस जाएँ",
+  },
+  mr: {
+    auth_forgot_password: "पासवर्ड विसरलात?",
+    auth_reset_subtitle: "स्टोअर अ‍ॅडमिन पासवर्ड रीसेट करा",
+    auth_admin_email: "अ‍ॅडमिन ईमेल",
+    auth_recovery_code: "स्टोअर रिकव्हरी कोड",
+    auth_new_password: "नवीन पासवर्ड",
+    auth_password_chars: "8 ते 64 अक्षरे",
+    auth_reset_btn: "अ‍ॅडमिन पासवर्ड रीसेट करा",
+    auth_resetting_btn: "पासवर्ड रीसेट होत आहे…",
+    auth_back_signin: "साइन इनवर परत जा",
+  },
+  ta: {
+    auth_forgot_password: "கடவுச்சொல் மறந்துவிட்டதா?",
+    auth_reset_subtitle: "கடை நிர்வாகி கடவுச்சொல்லை மீட்டமைக்கவும்",
+    auth_admin_email: "நிர்வாகி மின்னஞ்சல்",
+    auth_recovery_code: "கடை மீட்புக் குறியீடு",
+    auth_new_password: "புதிய கடவுச்சொல்",
+    auth_password_chars: "8 முதல் 64 எழுத்துகள்",
+    auth_reset_btn: "நிர்வாகி கடவுச்சொல்லை மீட்டமை",
+    auth_resetting_btn: "கடவுச்சொல் மீட்டமைக்கப்படுகிறது…",
+    auth_back_signin: "உள்நுழைவுக்குத் திரும்பு",
+  },
+  te: {
+    auth_forgot_password: "పాస్‌వర్డ్ మర్చిపోయారా?",
+    auth_reset_subtitle: "స్టోర్ అడ్మిన్ పాస్‌వర్డ్ రీసెట్ చేయండి",
+    auth_admin_email: "అడ్మిన్ ఇమెయిల్",
+    auth_recovery_code: "స్టోర్ రికవరీ కోడ్",
+    auth_new_password: "కొత్త పాస్‌వర్డ్",
+    auth_password_chars: "8 నుండి 64 అక్షరాలు",
+    auth_reset_btn: "అడ్మిన్ పాస్‌వర్డ్ రీసెట్ చేయండి",
+    auth_resetting_btn: "పాస్‌వర్డ్ రీసెట్ అవుతోంది…",
+    auth_back_signin: "సైన్ ఇన్‌కు తిరిగి వెళ్ళండి",
+  },
+  bn: {
+    auth_forgot_password: "পাসওয়ার্ড ভুলে গেছেন?",
+    auth_reset_subtitle: "স্টোর অ্যাডমিন পাসওয়ার্ড রিসেট করুন",
+    auth_admin_email: "অ্যাডমিন ইমেল",
+    auth_recovery_code: "স্টোর রিকভারি কোড",
+    auth_new_password: "নতুন পাসওয়ার্ড",
+    auth_password_chars: "৮ থেকে ৬৪ অক্ষর",
+    auth_reset_btn: "অ্যাডমিন পাসওয়ার্ড রিসেট করুন",
+    auth_resetting_btn: "পাসওয়ার্ড রিসেট হচ্ছে…",
+    auth_back_signin: "সাইন ইনে ফিরে যান",
+  },
+  kn: {
+    auth_forgot_password: "ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?",
+    auth_reset_subtitle: "ಅಂಗಡಿ ನಿರ್ವಾಹಕರ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ",
+    auth_admin_email: "ನಿರ್ವಾಹಕರ ಇಮೇಲ್",
+    auth_recovery_code: "ಅಂಗಡಿ ಮರುಪಡೆಯುವಿಕೆ ಕೋಡ್",
+    auth_new_password: "ಹೊಸ ಪಾಸ್‌ವರ್ಡ್",
+    auth_password_chars: "8 ರಿಂದ 64 ಅಕ್ಷರಗಳು",
+    auth_reset_btn: "ನಿರ್ವಾಹಕ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ",
+    auth_resetting_btn: "ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲಾಗುತ್ತಿದೆ…",
+    auth_back_signin: "ಸೈನ್ ಇನ್‌ಗೆ ಹಿಂತಿರುಗಿ",
+  },
+  gu: {
+    auth_forgot_password: "પાસવર્ડ ભૂલી ગયા?",
+    auth_reset_subtitle: "સ્ટોર એડમિન પાસવર્ડ રીસેટ કરો",
+    auth_admin_email: "એડમિન ઇમેઇલ",
+    auth_recovery_code: "સ્ટોર રિકવરી કોડ",
+    auth_new_password: "નવો પાસવર્ડ",
+    auth_password_chars: "8 થી 64 અક્ષરો",
+    auth_reset_btn: "એડમિન પાસવર્ડ રીસેટ કરો",
+    auth_resetting_btn: "પાસવર્ડ રીસેટ થઈ રહ્યો છે…",
+    auth_back_signin: "સાઇન ઇન પર પાછા જાઓ",
+  },
+};
+
 export const getLanguageMeta = (code) =>
   LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
 
 export const translate = (code, key) =>
+  (RECOVERY_TRANSLATIONS[code] && RECOVERY_TRANSLATIONS[code][key]) ||
   (FEATURE_TRANSLATIONS[code] && FEATURE_TRANSLATIONS[code][key]) ||
   (COMPLETION_TRANSLATIONS[code] && COMPLETION_TRANSLATIONS[code][key]) ||
   (COMMON_LABELS[code] && COMMON_LABELS[code][key]) ||
   (AUTH_AND_ROLES[code] && AUTH_AND_ROLES[code][key]) ||
   (DICT[code] && DICT[code][key]) ||
-  (AUTH_AND_ROLES.en[key] || DICT.en[key] || key);
+  (RECOVERY_TRANSLATIONS.en[key] || AUTH_AND_ROLES.en[key] || DICT.en[key] || key);

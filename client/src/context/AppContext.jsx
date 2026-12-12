@@ -61,6 +61,10 @@ export const AppContextProvider = (props) => {
   const languageMeta = getLanguageMeta(language);
   const t = useCallback((key) => translate(language, key), [language]);
   const [CardItems, setCardItems] = useState([]);
+  const [customerName, setCustomerName] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
+  const [loyaltyCustomer, setLoyaltyCustomer] = useState(null);
+  const [redeemPoints, setRedeemPoints] = useState(0);
   const [parkedBills, setParkedBills] = useState(() => {
     try {
       const saved = localStorage.getItem(PARKED_BILLS_KEY);
@@ -246,6 +250,10 @@ export const AppContextProvider = (props) => {
       setCategories([]);
       setItemsData([]);
       setCardItems([]);
+      setCustomerName("");
+      setMobileNumber("");
+      setLoyaltyCustomer(null);
+      setRedeemPoints(0);
       refreshStoreSettings(false);
     }
   };
@@ -444,6 +452,14 @@ export const AppContextProvider = (props) => {
     toggleCartItemUnit,
     updateCartLine,
     clearCart,
+    customerName,
+    setCustomerName,
+    mobileNumber,
+    setMobileNumber,
+    loyaltyCustomer,
+    setLoyaltyCustomer,
+    redeemPoints,
+    setRedeemPoints,
     isOnline,
     pendingOfflineOrders,
     syncingOffline,
