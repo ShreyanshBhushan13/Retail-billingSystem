@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useLocation } from "react-router-dom";
 import AiChatbot from "./AiChatbot";
 
 const AiChatbotFloating = () => {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const isPosPage = useLocation().pathname === "/explore";
 
   const closeAssistant = () => {
     if ("speechSynthesis" in window) {
@@ -17,13 +19,14 @@ const AiChatbotFloating = () => {
       style={{
         position: "fixed",
         bottom: "16px",
-        right: "16px",
+        right: isPosPage ? "auto" : "16px",
+        left: isPosPage ? "16px" : "auto",
         zIndex: 1050,
         maxWidth: "calc(100vw - 24px)",
         maxHeight: "calc(100vh - 76px)",
         display: "flex",
         flexDirection: "column",
-        alignItems: "flex-end",
+        alignItems: isPosPage ? "flex-start" : "flex-end",
       }}
     >
       {open && (
@@ -80,7 +83,7 @@ const AiChatbotFloating = () => {
         </div>
       )}
 
-      <div className="d-flex justify-content-end" style={{ flexShrink: 0 }}>
+      <div className={`d-flex ${isPosPage ? "justify-content-start" : "justify-content-end"}`} style={{ flexShrink: 0 }}>
         <button
           type="button"
           className="btn btn-warning rounded-pill shadow fw-semibold px-3 py-2"

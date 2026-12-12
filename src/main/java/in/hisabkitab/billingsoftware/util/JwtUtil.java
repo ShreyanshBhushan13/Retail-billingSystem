@@ -27,10 +27,15 @@ public class JwtUtil {
     }
 
     public String generateToken(UserDetails userDetails, String storeId) {
+        return generateToken(userDetails, storeId, 0);
+    }
+
+    public String generateToken(UserDetails userDetails, String storeId, int authVersion) {
         Map<String, Object> claims = new HashMap<>();
         if (storeId != null && !storeId.isBlank()) {
             claims.put("storeId", storeId.trim());
         }
+        claims.put("authVersion", authVersion);
         return createToken(claims, userDetails.getUsername());
     }
 
@@ -55,6 +60,11 @@ public class JwtUtil {
 
     public String extractStoreId(String token) {
         return extractClaim(token, claims -> claims.get("storeId", String.class));
+    }
+
+    public int extractAuthVersion(String token) {
+        Integer version = extractClaim(token, claims -> claims.get("authVersion", Integer.class));
+        return version == null ? 0 : version;
     }
 
     public Date extractExpiration(String token) {

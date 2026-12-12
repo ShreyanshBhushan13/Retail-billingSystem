@@ -6,8 +6,10 @@ const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
+  const endpoint = (config.url || "").split("?")[0];
+  const isPublicAuthRequest = endpoint === "/login" || endpoint.startsWith("/auth/");
   const token = localStorage.getItem("token");
-  if (token) {
+  if (token && !isPublicAuthRequest) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;

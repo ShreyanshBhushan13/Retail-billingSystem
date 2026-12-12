@@ -20,17 +20,26 @@ services:
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace-with-secure-32-character-jwt-secret}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-513011234475-nhmotofb0lbdevp89ietge86nectnr8d.apps.googleusercontent.com}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_URL: ${GEMINI_API_URL:-https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
-      APP_CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      APP_CORS_ORIGINS: http://localhost:5174,http://127.0.0.1:5174,http://localhost:5173,http://localhost:3000
 
   frontend:
     build:
       context: ./client
       args:
         VITE_API_BASE_URL: http://localhost:8080
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-513011234475-nhmotofb0lbdevp89ietge86nectnr8d.apps.googleusercontent.com}
     depends_on:
       - backend
     ports:

@@ -13,6 +13,7 @@ import in.hisabkitab.billingsoftware.repository.UserRepository;
 import in.hisabkitab.billingsoftware.service.AuditLogService;
 import in.hisabkitab.billingsoftware.service.StoreSettingsService;
 import in.hisabkitab.billingsoftware.service.UserService;
+import in.hisabkitab.billingsoftware.service.impl.EmailOtpService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -33,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -46,6 +48,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
     private final StoreSettingsService storeSettingsService;
+    private final EmailOtpService emailOtpService;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String appBaseUrl;
@@ -130,12 +133,98 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
+    public UserResponse registerGoogleStore(String email, String name) {
+        SignUpRequest request = new SignUpRequest();
+        request.setEmail(email);
+        request.setName(name);
+        request.setPassword(UUID.randomUUID().toString() + "Aa9!");
+        request.setCreateNewStore(true);
+        request.setSeedStarterCategories(true);
+        UserResponse response = signUp(request);
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public UserResponse googleAdminAccount(String email) {
+        UserEntity user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
+                .orElseThrow(() -> new BusinessException("No owner account is registered for this Google email"));
+        if (!"ROLE_ADMIN".equals(user.getRole()) || !Boolean.TRUE.equals(user.getAccessApproved())) {
+            throw new BusinessException("This Google account is not an active store administrator");
+        }
+        return convertToResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int getAuthVersion(String email) {
+        Integer version = findUser(email).getAuthVersion();
+        return version == null ? 0 : version;
+    }
+
+    @Override
+    public void requestAppPasswordReset(String identifier) {
+        UserEntity user = findByLoginIdentifier(identifier)
+                .orElseThrow(() -> new BusinessException(
+                        "No account found for this email or user ID. Register your store or check the entered address."));
+        if (!"ROLE_USER".equals(user.getRole()) && !"ROLE_ADMIN".equals(user.getRole())) {
+            throw new BusinessException("Password recovery is not available for this account.");
+        }
+        if (!Boolean.TRUE.equals(user.getAccessApproved())) {
+            throw new BusinessException("This account is inactive. Contact your store administrator.");
+        }
+        emailOtpService.send(normalizeEmail(user.getEmail()), "RESET_PASSWORD");
+    }
+
+    @Override
+    @Transactional
+    public void resetAppPasswordWithOtp(String identifier, String code, String newPassword) {
+        UserEntity user = findByLoginIdentifier(identifier)
+                .filter(found -> ("ROLE_USER".equals(found.getRole()) || "ROLE_ADMIN".equals(found.getRole()))
+                        && Boolean.TRUE.equals(found.getAccessApproved()))
+                .orElseThrow(() -> new BusinessException("The code is invalid or has expired"));
+        validatePassword(newPassword);
+        emailOtpService.verify(normalizeEmail(user.getEmail()), "RESET_PASSWORD", code);
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setAuthVersion((user.getAuthVersion() == null ? 0 : user.getAuthVersion()) + 1);
+        userRepository.save(user);
+        auditLogService.logForStore(user.getStoreId(), "APP_PASSWORD_RESET", "USER", user.getUserId(),
+                "Account password reset using email verification");
+    }
+
+    private Optional<UserEntity> findByLoginIdentifier(String identifier) {
+        if (!StringUtils.hasText(identifier)) {
+            return Optional.empty();
+        }
+        String value = identifier.trim();
+        if (value.contains("@")) {
+            value = normalizeEmail(value);
+        }
+        String loginIdentifier = value;
+        return userRepository.findByEmailIgnoreCase(loginIdentifier)
+                .or(() -> userRepository.findByUserId(loginIdentifier));
+    }
+
+    @Override
+    public void requestCashierEmailVerification(String email) {
+        String normalizedEmail = normalizeEmail(email);
+        validateGmailAddress(normalizedEmail);
+        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+            throw new BusinessException("An account with this email already exists");
+        }
+        emailOtpService.send(normalizedEmail, "CREATE_CASHIER");
+    }
+
+    @Override
+    @Transactional
     public UserResponse createCashier(SignUpRequest request) {
         String email = normalizeEmail(request.getEmail());
+        validateGmailAddress(email);
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new BusinessException("An account with this email already exists");
         }
         validatePassword(request.getPassword());
+        emailOtpService.verify(email, "CREATE_CASHIER", request.getVerificationCode());
 
         String storeId = StoreContext.getStoreId();
         UserEntity user = UserEntity.builder()
@@ -152,6 +241,39 @@ public class UserServiceImpl implements UserService {
         auditLogService.logForStore(storeId, "CREATE_CASHIER", "USER", user.getUserId(),
                 "Created cashier account for " + email);
         return convertToResponse(user);
+    }
+
+    @Override
+    public void requestStoreSignupOtp(String email) {
+        String normalizedEmail = normalizeEmail(email);
+        validateEmailAddress(normalizedEmail);
+        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+            throw new BusinessException("An account with this email already exists");
+        }
+        emailOtpService.send(normalizedEmail, "REGISTER_STORE");
+    }
+
+    @Override
+    @Transactional
+    public UserResponse registerStoreWithEmail(SignUpRequest request) {
+        if (request == null) throw new BusinessException("Registration details are required");
+        String email = normalizeEmail(request.getEmail());
+        validateEmailAddress(email);
+        emailOtpService.verify(email, "REGISTER_STORE", request.getVerificationCode());
+        request.setCreateNewStore(true);
+        return signUp(request);
+    }
+
+    private void validateEmailAddress(String email) {
+        if (email == null || email.length() > 254 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new BusinessException("Enter a valid email address");
+        }
+    }
+
+    private void validateGmailAddress(String email) {
+        if (email == null || !email.matches("^[a-z0-9]+(?:\\.[a-z0-9]+)*(?:\\+[a-z0-9]+)?@gmail\\.com$")) {
+            throw new BusinessException("Enter a valid Gmail address");
+        }
     }
 
     private void seedStarterCategoriesForShopType(String storeId, String shopType) {
@@ -213,6 +335,14 @@ public class UserServiceImpl implements UserService {
         if (password == null || password.isBlank() || password.length() < MIN_PASSWORD_LENGTH || password.length() > 64
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new BusinessException("Password must be between 8 and 64 characters");
+        }
+        boolean hasUppercase = password.codePoints().anyMatch(Character::isUpperCase);
+        boolean hasLowercase = password.codePoints().anyMatch(Character::isLowerCase);
+        boolean hasNumber = password.codePoints().anyMatch(Character::isDigit);
+        boolean hasSymbol = password.codePoints().anyMatch(codePoint ->
+                !Character.isLetterOrDigit(codePoint) && !Character.isWhitespace(codePoint));
+        if (!hasUppercase || !hasLowercase || !hasNumber || !hasSymbol) {
+            throw new BusinessException("Password must include uppercase and lowercase letters, a number, and a symbol");
         }
     }
 
@@ -344,6 +474,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("Admins can use this action only to reset a cashier password");
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setAuthVersion((user.getAuthVersion() == null ? 0 : user.getAuthVersion()) + 1);
         user = userRepository.save(user);
         auditLogService.logForStore(storeId, "ADMIN_RESET_PASSWORD", "USER", id,
                 "Administrator reset password for " + user.getEmail());
@@ -354,8 +485,8 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public void changeOwnPassword(String loginId, String currentPassword, String newPassword) {
         UserEntity user = findUser(loginId);
-        if (currentPassword == null || currentPassword.isBlank()
-                || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+        if (!"ROLE_ADMIN".equals(user.getRole()) && (currentPassword == null || currentPassword.isBlank()
+                || !passwordEncoder.matches(currentPassword, user.getPassword()))) {
             throw new BusinessException("Current password is incorrect");
         }
         validatePassword(newPassword);
@@ -385,6 +516,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("Invalid email or store recovery code");
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setAuthVersion((user.getAuthVersion() == null ? 0 : user.getAuthVersion()) + 1);
         userRepository.save(user);
         // Recovery codes are single-use: invalidate the used key immediately and rotate in a fresh backup code.
         String nextRecoveryCode = generateRecoveryCode();
@@ -418,11 +550,39 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public void deleteUser(String id) {
+    public void requestUserDeletionOtp(String id, String adminLoginId) {
         String storeId = StoreContext.getStoreId();
+        UserEntity admin = findByLoginIdentifier(adminLoginId)
+                .filter(user -> "ROLE_ADMIN".equals(user.getRole()) && Boolean.TRUE.equals(user.getAccessApproved()))
+                .orElseThrow(() -> new BusinessException("An active administrator account is required"));
+        if (!storeId.equals(admin.getStoreId())) {
+            throw new BusinessException("Administrator account does not belong to this store");
+        }
         UserEntity user = userRepository.findByUserIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        if (user.getUserId().equals(admin.getUserId())) {
+            throw new BusinessException("You cannot remove your own signed-in administrator account");
+        }
+        emailOtpService.send(normalizeEmail(admin.getEmail()), "DELETE_CASHIER");
+    }
+
+    @Override
+    @Transactional
+    public void deleteUser(String id, String adminLoginId, String code) {
+        String storeId = StoreContext.getStoreId();
+        UserEntity admin = findByLoginIdentifier(adminLoginId)
+                .filter(user -> "ROLE_ADMIN".equals(user.getRole()) && Boolean.TRUE.equals(user.getAccessApproved()))
+                .orElseThrow(() -> new BusinessException("An active administrator account is required"));
+        if (!storeId.equals(admin.getStoreId())) {
+            throw new BusinessException("Administrator account does not belong to this store");
+        }
+        UserEntity user = userRepository.findByUserIdAndStoreId(id, storeId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        if (user.getUserId().equals(admin.getUserId())) {
+            throw new BusinessException("You cannot remove your own signed-in administrator account");
+        }
         guardAdminLockout(user, storeId, "deleted");
+        emailOtpService.verify(normalizeEmail(admin.getEmail()), "DELETE_CASHIER", code);
         userRepository.delete(user);
         auditLogService.logForStore(storeId, "DELETE_USER", "USER", id, "Deleted user " + user.getEmail());
     }

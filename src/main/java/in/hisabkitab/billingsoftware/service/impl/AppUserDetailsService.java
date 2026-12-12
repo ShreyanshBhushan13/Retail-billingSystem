@@ -37,4 +37,11 @@ public class AppUserDetailsService implements UserDetailsService {
                 .filter(id -> id != null && !id.isBlank())
                 .orElse("store-default");
     }
+
+    public int loadAuthVersion(String loginId) {
+        return userRepository.findByEmailIgnoreCase(loginId)
+                .or(() -> userRepository.findByUserId(loginId))
+                .map(UserEntity::getAuthVersion)
+                .orElse(0);
+    }
 }

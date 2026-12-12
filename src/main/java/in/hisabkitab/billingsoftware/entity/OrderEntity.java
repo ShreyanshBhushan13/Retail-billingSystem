@@ -35,6 +35,8 @@ public class OrderEntity {
 
     private String customerName;
     private String phoneNumber;
+    @Column(name = "customer_email", length = 190)
+    private String customerEmail;
     private Double subtotal;
     private Double discountAmount;
     private Double tax;

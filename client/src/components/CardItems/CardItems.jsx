@@ -8,7 +8,7 @@ const CardItems = () => {
   const [editingLineId, setEditingLineId] = useState(null);
 
   return (
-    <div className="p-2 h-100 overflow-y-auto">
+    <div className="p-2">
       {CardItems.length === 0 ? (
         <p className="text-center text-light mt-3">{t("pos_cart_empty")}</p>
       ) : (

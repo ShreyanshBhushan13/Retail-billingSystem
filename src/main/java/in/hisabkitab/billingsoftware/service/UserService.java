@@ -9,7 +9,15 @@ import java.util.Map;
 
 public interface UserService {
     UserResponse signUp(SignUpRequest request);
+    UserResponse registerGoogleStore(String email, String name);
+    UserResponse googleAdminAccount(String email);
+    int getAuthVersion(String email);
+    void requestAppPasswordReset(String email);
+    void resetAppPasswordWithOtp(String email, String code, String newPassword);
+    void requestCashierEmailVerification(String email);
     UserResponse createCashier(SignUpRequest request);
+    void requestStoreSignupOtp(String email);
+    UserResponse registerStoreWithEmail(SignUpRequest request);
     String getUserRole(String email);
     String getUserStoreId(String email);
     List<UserResponse> readUsers();
@@ -22,5 +30,6 @@ public interface UserService {
     Map<String, Object> removeMyProfileImage(String loginId);
     String resetAdminPasswordWithRecoveryCode(String email, String recoveryCode, String newPassword);
     String regenerateStoreRecoveryCode();
-    void deleteUser(String id);
+    void requestUserDeletionOtp(String id, String adminLoginId);
+    void deleteUser(String id, String adminLoginId, String code);
 }

@@ -75,12 +75,13 @@ const ProtectedRoute = ({ element, allowedRoles }) => {
 const App = () => {
   const location = useLocation();
   const { auth } = useContext(AppContext);
+  const isAuthPage = ["/login", "/signup", "/forgot-password"].includes(location.pathname);
   const showFloatingChat =
-    Boolean(auth?.token) && !["/login", "/signup", "/dashboard"].includes(location.pathname);
+    Boolean(auth?.token) && !["/login", "/signup", "/forgot-password", "/dashboard"].includes(location.pathname);
 
   return (
     <div>
-      {!['/login', '/signup'].includes(location.pathname) && <Menubar />}
+      {!isAuthPage && <Menubar />}
       <Toaster
         position="top-right"
         toastOptions={{
@@ -130,6 +131,7 @@ const App = () => {
         />
 
         <Route path="/login" element={<LoginRoute element={<Login />} />} />
+        <Route path="/forgot-password" element={<Login />} />
         <Route path="/signup" element={<LoginRoute element={<SignUp />} />} />
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<NotFound />} />

@@ -101,5 +101,7 @@ npm run build
 ```powershell
 copy .env.example .env
 # Fill in GEMINI_API_KEY and required secrets inside .env
+# For Google admin sign-in, set GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID to the same Web client ID.
+# For cashier email OTPs, set SMTP_USERNAME/SMTP_FROM to your Gmail and SMTP_PASSWORD to a Google App Password.
 docker compose up --build
 ```

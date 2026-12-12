@@ -14,6 +14,7 @@ import java.util.List;
 public class OrderRequest {
     private String customerName;
     private String phoneNumber;
+    private String customerEmail;
     private List<OrderItemRequest> cartItems;
     private Double subtotal;
     private Double tax;

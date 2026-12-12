@@ -527,6 +527,7 @@ const Menubar = () => {
     <ChangePasswordModal
       open={changePasswordOpen}
       onClose={() => setChangePasswordOpen(false)}
+      isAdmin={isAdmin}
     />
     {profilePhotoOpen && (
       <div

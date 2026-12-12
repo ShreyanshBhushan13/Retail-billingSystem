@@ -56,6 +56,7 @@
   border-color: #cbd5e1;
   padding: 0.56rem 0.85rem;
   font-size: 0.94rem;
+  text-align: left;
 }
 
 .login-background .form-control:focus {
@@ -78,6 +79,13 @@
   box-shadow: 0 6px 18px rgba(15, 36, 71, 0.25);
 }
 
+.login-background .auth-submit-btn:disabled {
+  background: linear-gradient(135deg, #0f2447 0%, #1e3a6d 100%);
+  color: #ffffff;
+  opacity: 1;
+  cursor: wait;
+}
+
 .login-background .auth-link {
   color: #ea580c;
   font-weight: 600;
@@ -90,24 +98,90 @@
 }
 
 .signup-page {
-  height: 100vh;
   height: 100dvh;
   min-height: 0;
   max-height: 100dvh;
   overflow: hidden;
-  padding: clamp(8px, 1.8vh, 16px);
+  padding: clamp(6px, 1vh, 10px);
 }
 
 .signup-page .auth-card {
   max-width: 440px;
+  max-height: calc(100dvh - 16px);
 }
 
 .signup-page .auth-card-body {
-  padding: 1rem 1.5rem 1.1rem;
+  padding: 0.55rem 1.35rem 0.7rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .signup-page .auth-logo {
-  height: 46px;
+  height: 32px;
+  margin-bottom: 0.2rem !important;
+}
+
+.signup-page .auth-card-body > .d-flex.justify-content-end {
+  margin-bottom: 0.3rem !important;
+}
+
+.signup-page .signup-header {
+  margin-bottom: 0.3rem !important;
+}
+
+.signup-page .signup-header h1 {
+  font-size: 1.15rem;
+  margin-bottom: 0.2rem !important;
+}
+
+.signup-page .signup-header p {
+  line-height: 1.25;
+}
+
+.signup-page .auth-card-body .mb-2 {
+  margin-bottom: 0.25rem !important;
+}
+
+.signup-page .auth-card-body .mb-3 {
+  margin-bottom: 0.35rem !important;
+}
+
+.signup-page .form-label {
+  margin-bottom: 0.2rem !important;
+}
+
+.signup-page .form-control {
+  padding: 0.45rem 0.75rem;
+}
+
+.signup-page .form-text {
+  font-size: 0.78rem;
+  line-height: 1.2;
+  margin-top: 0.2rem;
+}
+
+.signup-page .auth-submit-btn {
+  padding: 0.5rem 0.9rem;
+}
+
+.signup-page .signup-social-divider {
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.35rem !important;
+}
+
+.signup-page .signup-footer {
+  padding-top: 0.45rem !important;
+}
+
+.signup-page .auth-card-body > .d-flex.justify-content-end .form-select {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.login-background .auth-social-divider {
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.35rem !important;
 }
 
 @media (max-width: 520px) {
@@ -120,7 +194,11 @@
   }
 
   .signup-page .auth-card-body {
-    padding: 0.8rem 1rem 0.9rem;
+    padding: 0.5rem 0.9rem 0.6rem;
+  }
+
+  .signup-page .auth-card {
+    max-height: calc(100dvh - 16px);
   }
 }
 
@@ -154,11 +232,24 @@
   }
 
   .signup-page .auth-card-body {
-    padding-top: 0.65rem;
-    padding-bottom: 0.7rem;
+    padding-top: 0.4rem;
+    padding-bottom: 0.45rem;
   }
 
   .signup-page .auth-logo {
-    height: 38px;
+    height: 32px;
+  }
+
+  .signup-page .auth-card-body .mb-2 {
+    margin-bottom: 0.25rem !important;
+  }
+
+  .signup-page .auth-card-body .mb-3 {
+    margin-bottom: 0.35rem !important;
+  }
+
+  .signup-page .signup-social-divider {
+    margin-top: 0.35rem !important;
+    margin-bottom: 0.35rem !important;
   }
 }

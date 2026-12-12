@@ -299,14 +299,14 @@ const DICT = {
 const AUTH_AND_ROLES = {
   en: {
     auth_intro: "Sign in below to access your account", auth_email_or_id: "Email or User ID", auth_show_password: "Show password",
-    auth_new_here: "Opening a new store?", auth_create_account: "Register your shop", auth_signup_title: "Register Your Store", auth_name: "Name",
+    auth_new_here: "Opening a new store?", auth_create_account: "Register your store", auth_signup_title: "Register Your Store", auth_name: "Name",
     auth_email: "Email", auth_password_length: "Use 8 to 64 characters.", auth_signup: "Sign up", auth_already: "Already have an account?",
     auth_signin: "Sign in", auth_login_success: "Login successful", auth_signup_admin: "Admin account created. You are signed in.",
     auth_signup_waiting: "Signup complete. The admin must grant access before you can sign in.", auth_signup_error: "Could not create account", auth_login_error: "Email/User ID or password is incorrect",
     role_title: "Team roles and access", role_help: "Admins manage users, products, promos, and settings. Cashiers handle checkout and orders. Grant access and choose a role below.",
     role_search: "Search name, email, or user ID", role_admin: "Admin", role_cashier: "Cashier", role_allowed: "Access allowed",
     role_waiting: "Access not granted", role_grant: "Grant access", role_revoke: "Revoke access", role_set_admin: "Set admin",
-    role_set_cashier: "Set cashier", role_remove: "Remove account", role_remove_title: "Remove team account?", role_remove_message: "Remove {email} from this store? They will lose access immediately.",
+    role_set_cashier: "Set cashier", role_remove: "Remove account", role_remove_title: "Remove team account?", role_remove_message: "Remove {email} from this store? They will lose access immediately.", role_delete_otp_prompt: "Confirm this action with a one-time code sent to your administrator email: {email}", role_delete_otp_sent: "Verification code sent to {email}.", role_delete_otp_request_error: "Could not send the administrator verification code.",
     role_no_users: "No team accounts found.", role_load_error: "Unable to fetch users", role_delete_error: "Unable to remove this account",
     role_deleted: "Team account removed", role_access_error: "Could not update access", role_role_error: "Could not update the role",
     role_access_granted: "Access granted", role_access_revoked: "Access revoked", role_is_admin: "{name} is now Admin", role_is_cashier: "{name} is now Cashier",
@@ -420,7 +420,7 @@ const FEATURE_TRANSLATIONS = {
 };
 
 const COMPLETION_TRANSLATIONS = {
-  en: { nav_inventory_reports: "Inventory Reports", nav_toggle: "Toggle navigation", language_aria: "Language", cashier_add_title: "Add cashier account", cashier_name: "Cashier name", cashier_email: "Cashier email", cashier_password: "Temporary password", cashier_password_hint: "The cashier signs in with this email and password.", cashier_show_password: "Show password", cashier_create: "Create cashier", cashier_creating: "Creating cashier...", cashier_created: "Cashier account created and access granted", cashier_create_error: "Could not create cashier account" },
+  en: { nav_inventory_reports: "Inventory Reports", nav_toggle: "Toggle navigation", language_aria: "Language", cashier_add_title: "Add cashier account", cashier_name: "Cashier name", cashier_email: "Cashier Email ID", cashier_password: "Cashier app password", cashier_password_hint: "Choose an 8–64 character password for HisabKitab. It is separate from the cashier’s Gmail password.", cashier_show_password: "Show password", cashier_create: "Create cashier", cashier_creating: "Creating cashier...", cashier_created: "Cashier account created and access granted", cashier_create_error: "Could not create cashier account" },
   hi: { nav_inventory_reports: "इन्वेंटरी रिपोर्ट", nav_toggle: "नेविगेशन बदलें", language_aria: "भाषा", cashier_add_title: "कैशियर खाता जोड़ें", cashier_name: "कैशियर का नाम", cashier_email: "कैशियर का ईमेल", cashier_password: "अस्थायी पासवर्ड", cashier_password_hint: "कैशियर इसी ईमेल और पासवर्ड से साइन इन करेगा।", cashier_show_password: "पासवर्ड दिखाएँ", cashier_create: "कैशियर खाता बनाएँ", cashier_creating: "कैशियर खाता बन रहा है...", cashier_created: "कैशियर खाता बन गया और पहुँच दे दी गई", cashier_create_error: "कैशियर खाता नहीं बन सका" },
   mr: { nav_inventory_reports: "इन्व्हेंटरी अहवाल", nav_toggle: "नेव्हिगेशन बदला", language_aria: "भाषा", cashier_add_title: "कॅशियर खाते जोडा", cashier_name: "कॅशियरचे नाव", cashier_email: "कॅशियरचा ईमेल", cashier_password: "तात्पुरता पासवर्ड", cashier_password_hint: "कॅशियर या ईमेल आणि पासवर्डने साइन इन करेल.", cashier_show_password: "पासवर्ड दाखवा", cashier_create: "कॅशियर खाते तयार करा", cashier_creating: "कॅशियर खाते तयार होत आहे...", cashier_created: "कॅशियर खाते तयार झाले आणि प्रवेश दिला", cashier_create_error: "कॅशियर खाते तयार करता आले नाही" },
   ta: {
@@ -566,14 +566,26 @@ const RECOVERY_TRANSLATIONS = {
   },
 };
 
+const CHECKOUT_EMAIL_TRANSLATIONS = {
+  en: { pos_email: "Mail", pos_email_hint: "Enter email", pos_phone_hint: "10-digit phone number", pos_loyalty_check: "Check loyalty points", pos_loyalty_available: "Available loyalty points", pos_loyalty_use_max: "Use max", pos_loyalty_clear: "Clear", pos_cart_title: "Items in this bill ({count})" },
+  hi: { pos_email: "ईमेल", pos_email_hint: "ईमेल लिखें", pos_phone_hint: "10 अंकों का फ़ोन नंबर", pos_loyalty_check: "लॉयल्टी पॉइंट देखें", pos_loyalty_available: "उपलब्ध लॉयल्टी पॉइंट", pos_loyalty_use_max: "अधिकतम इस्तेमाल करें", pos_loyalty_clear: "हटाएँ", pos_cart_title: "इस बिल के आइटम ({count})" },
+  mr: { pos_email: "ईमेल", pos_email_hint: "ईमेल टाका", pos_phone_hint: "10 अंकी फोन क्रमांक", pos_loyalty_check: "लॉयल्टी पॉइंट तपासा", pos_loyalty_available: "उपलब्ध लॉयल्टी पॉइंट", pos_loyalty_use_max: "कमाल वापरा", pos_loyalty_clear: "काढा", pos_cart_title: "या बिलमधील वस्तू ({count})" },
+  ta: { pos_email: "மின்னஞ்சல்", pos_email_hint: "மின்னஞ்சலை உள்ளிடவும்", pos_phone_hint: "10 இலக்க கைபேசி எண்", pos_loyalty_check: "விசுவாசப் புள்ளிகளைப் பார்க்கவும்", pos_loyalty_available: "கிடைக்கும் புள்ளிகள்", pos_loyalty_use_max: "அதிகபட்சம் பயன்படுத்து", pos_loyalty_clear: "அழி", pos_cart_title: "இந்த ரசீதில் உள்ள பொருட்கள் ({count})" },
+  te: { pos_email: "ఈమెయిల్", pos_email_hint: "ఈమెయిల్ నమోదు చేయండి", pos_phone_hint: "10 అంకెల ఫోన్ నంబర్", pos_loyalty_check: "లాయల్టీ పాయింట్లు చూడండి", pos_loyalty_available: "అందుబాటులో ఉన్న పాయింట్లు", pos_loyalty_use_max: "గరిష్ఠంగా వాడండి", pos_loyalty_clear: "తొలగించండి", pos_cart_title: "ఈ బిల్లులోని వస్తువులు ({count})" },
+  bn: { pos_email: "ইমেল", pos_email_hint: "ইমেল লিখুন", pos_phone_hint: "১০ সংখ্যার ফোন নম্বর", pos_loyalty_check: "লয়্যালটি পয়েন্ট দেখুন", pos_loyalty_available: "উপলভ্য পয়েন্ট", pos_loyalty_use_max: "সর্বোচ্চ ব্যবহার", pos_loyalty_clear: "মুছুন", pos_cart_title: "এই বিলে পণ্য ({count})" },
+  kn: { pos_email: "ಇಮೇಲ್", pos_email_hint: "ಇಮೇಲ್ ನಮೂದಿಸಿ", pos_phone_hint: "10 ಅಂಕಿಯ ಫೋನ್ ಸಂಖ್ಯೆ", pos_loyalty_check: "ಲಾಯಲ್ಟಿ ಪಾಯಿಂಟ್‌ಗಳನ್ನು ನೋಡಿ", pos_loyalty_available: "ಲಭ್ಯವಿರುವ ಪಾಯಿಂಟ್‌ಗಳು", pos_loyalty_use_max: "ಗರಿಷ್ಠ ಬಳಸಿ", pos_loyalty_clear: "ತೆರವುಗೊಳಿಸಿ", pos_cart_title: "ಈ ಬಿಲ್‌ನಲ್ಲಿರುವ ವಸ್ತುಗಳು ({count})" },
+  gu: { pos_email: "ઇમેઇલ", pos_email_hint: "ઇમેઇલ દાખલ કરો", pos_phone_hint: "10 અંકનો ફોન નંબર", pos_loyalty_check: "લોયલ્ટી પોઇન્ટ જુઓ", pos_loyalty_available: "ઉપલબ્ધ પોઇન્ટ", pos_loyalty_use_max: "મહત્તમ વાપરો", pos_loyalty_clear: "દૂર કરો", pos_cart_title: "આ બિલની વસ્તુઓ ({count})" },
+};
+
 export const getLanguageMeta = (code) =>
   LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
 
 export const translate = (code, key) =>
   (RECOVERY_TRANSLATIONS[code] && RECOVERY_TRANSLATIONS[code][key]) ||
+  (CHECKOUT_EMAIL_TRANSLATIONS[code] && CHECKOUT_EMAIL_TRANSLATIONS[code][key]) ||
   (FEATURE_TRANSLATIONS[code] && FEATURE_TRANSLATIONS[code][key]) ||
   (COMPLETION_TRANSLATIONS[code] && COMPLETION_TRANSLATIONS[code][key]) ||
   (COMMON_LABELS[code] && COMMON_LABELS[code][key]) ||
   (AUTH_AND_ROLES[code] && AUTH_AND_ROLES[code][key]) ||
   (DICT[code] && DICT[code][key]) ||
-  (RECOVERY_TRANSLATIONS.en[key] || AUTH_AND_ROLES.en[key] || DICT.en[key] || key);
+  (RECOVERY_TRANSLATIONS.en[key] || CHECKOUT_EMAIL_TRANSLATIONS.en[key] || AUTH_AND_ROLES.en[key] || DICT.en[key] || key);

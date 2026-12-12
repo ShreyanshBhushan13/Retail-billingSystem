@@ -5,7 +5,7 @@ import { formatInrExact } from "../../util/formatCurrency";
 import "./ReceiptPopup.css";
 import "./Print.css";
 
-const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
+const ReceiptPopup = ({ orderDetails, onClose, onPrint, onEmailReceipt, emailStatus = "idle" }) => {
   const { storeSettings } = useContext(AppContext);
   if (!orderDetails) return null;
 
@@ -14,6 +14,7 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
   const razorpayOrderId = orderDetails.razorpayOrderId || payment.razorpayOrderId;
   const razorpayPaymentId = orderDetails.razorpayPaymentId || payment.razorpayPaymentId;
   const customerPhone = orderDetails.phoneNumber || orderDetails.mobileNumber;
+  const customerEmail = orderDetails.customerEmail;
   const dateValue = orderDetails.createdAt || orderDetails.orderDate || orderDetails.date;
   const receiptDate = dateValue ? new Date(dateValue) : null;
   const validReceiptDate = receiptDate && !Number.isNaN(receiptDate.getTime());
@@ -122,6 +123,12 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
                 {customerPhone ? ` (${customerPhone})` : ""}
               </strong>
             </div>
+            {customerEmail && (
+              <div>
+                <span>Email</span>
+                <strong>{customerEmail}</strong>
+              </div>
+            )}
             {orderDetails.cashierName && (
               <div>
                 <span>Served by</span>
@@ -284,6 +291,17 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
           <button type="button" className="receipt-close-button" onClick={onClose}>
             Close
           </button>
+          {customerEmail && !orderDetails.offlineQueued && (
+            <button
+              type="button"
+              className="receipt-email-button"
+              onClick={onEmailReceipt}
+              disabled={emailStatus === "sending"}
+            >
+              <i className={`bi ${emailStatus === "sending" ? "bi-arrow-repeat" : "bi-envelope"}`} aria-hidden="true" />
+              {emailStatus === "sending" ? "Sending…" : emailStatus === "failed" ? "Retry email" : emailStatus === "sent" ? "Resend receipt" : "Email receipt"}
+            </button>
+          )}
           <button type="button" className="receipt-print-button" onClick={onPrint}>
             <i className="bi bi-printer" aria-hidden="true" /> Print receipt
           </button>

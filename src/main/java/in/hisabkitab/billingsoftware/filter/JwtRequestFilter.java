@@ -28,9 +28,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
         return path.equals("/login")
-                || path.equals("/auth/signup")
-                || path.equals("/auth/register-store")
-                || path.equals("/auth/recovery-reset")
+                || path.startsWith("/auth/")
                 || path.startsWith("/uploads/");
     }
 
@@ -59,7 +57,8 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                 UserDetails userDetails =
                         appUserDetailsService.loadUserByUsername(email);
 
-                if (userDetails.isEnabled() && jwtUtil.validateToken(jwt, userDetails)) {
+                if (userDetails.isEnabled() && jwtUtil.validateToken(jwt, userDetails)
+                        && jwtUtil.extractAuthVersion(jwt) == appUserDetailsService.loadAuthVersion(email)) {
                     String storeId = jwtUtil.extractStoreId(jwt);
                     if (storeId == null || storeId.isBlank()) {
                         storeId = appUserDetailsService.loadStoreId(email);

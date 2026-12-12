@@ -7,10 +7,12 @@ import CustomerForm from "../../components/CustomerForm/CustomerForm";
 import CardItems from "../../components/CardItems/CardItems";
 import CardSummary from "../../components/CardSummary/CardSummary";
 import { findItemBySku } from "../../service/ItemService";
-import { fetchCartUpsell, parseVoiceCart } from "../../service/AiService";
+import { parseVoiceCart } from "../../service/AiService";
 import { fetchCurrentShift } from "../../service/ShiftService";
 import ShiftDrawerModal from "../../components/ShiftDrawerModal/ShiftDrawerModal";
 import toast from "react-hot-toast";
+
+const CHECKOUT_RESERVED_HEIGHT = 220 + 32 + 24;
 
 const normalizeCatalogPhrase = (value) => String(value || "")
   .toLocaleLowerCase()
@@ -85,6 +87,8 @@ const Explore = () => {
     setCustomerName,
     mobileNumber,
     setMobileNumber,
+    customerEmail,
+    setCustomerEmail,
     loyaltyCustomer,
     setLoyaltyCustomer,
     redeemPoints,
@@ -96,7 +100,37 @@ const Explore = () => {
   const [searchText, setSearchText] = useState("");
   const [categoryHeight, setCategoryHeight] = useState(215);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [isDraggingColumns, setIsDraggingColumns] = useState(false);
+  const [activeCheckoutResize, setActiveCheckoutResize] = useState(null);
+  const [checkoutCustomerHeight, setCheckoutCustomerHeight] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("pos-checkout-customer-height"));
+      return saved >= 100 && saved <= 300 ? saved : 108;
+    } catch {
+      return 108;
+    }
+  });
+  const [checkoutCartHeight, setCheckoutCartHeight] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("pos-checkout-cart-height"));
+      return saved >= 90 && saved <= 420 ? saved : 150;
+    } catch {
+      return 150;
+    }
+  });
+  const [columnRatio, setColumnRatio] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("pos-column-ratio"));
+      return saved >= 0.48 && saved <= 0.74 ? saved : 0.64;
+    } catch {
+      return 0.64;
+    }
+  });
+  const workspaceRef = useRef(null);
   const leftColRef = useRef(null);
+  const rightColRef = useRef(null);
+  const customerSectionRef = useRef(null);
+  const cartSectionRef = useRef(null);
   const voiceRecognitionRef = useRef(null);
   const voiceStoppedByUserRef = useRef(false);
   const [voiceListening, setVoiceListening] = useState(false);
@@ -214,6 +248,70 @@ const Explore = () => {
     };
   }, [isDraggingSplit]);
 
+  useEffect(() => {
+    if (!isDraggingColumns) return undefined;
+    const onPointerMove = (event) => {
+      const workspace = workspaceRef.current;
+      const rect = workspace?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const styles = window.getComputedStyle(workspace);
+      const leftPadding = Number.parseFloat(styles.paddingLeft) || 0;
+      const rightPadding = Number.parseFloat(styles.paddingRight) || 0;
+      const availableWidth = Math.max(1, rect.width - leftPadding - rightPadding - 14);
+      const next = Math.max(0.48, Math.min(0.74, (event.clientX - rect.left - leftPadding) / availableWidth));
+      setColumnRatio(next);
+      try {
+        localStorage.setItem("pos-column-ratio", String(next));
+      } catch {
+        // Resizing still works if storage is unavailable.
+      }
+    };
+    const stopDrag = () => setIsDraggingColumns(false);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", stopDrag);
+    window.addEventListener("pointercancel", stopDrag);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", stopDrag);
+      window.removeEventListener("pointercancel", stopDrag);
+    };
+  }, [isDraggingColumns]);
+
+  useEffect(() => {
+    if (!activeCheckoutResize) return undefined;
+    const resize = (event) => {
+      const panel = rightColRef.current;
+      const panelRect = panel?.getBoundingClientRect();
+      if (!panelRect) return;
+      const parkedHeight = panel.querySelector(".parked-bills-panel")?.getBoundingClientRect().height || 0;
+      const reservedHeight = CHECKOUT_RESERVED_HEIGHT + parkedHeight;
+      if (activeCheckoutResize === "customer") {
+        const customerRect = customerSectionRef.current?.getBoundingClientRect();
+        if (!customerRect) return;
+        const maximum = Math.max(100, Math.min(300, panelRect.height - checkoutCartHeight - reservedHeight));
+        const next = Math.max(100, Math.min(maximum, event.clientY - customerRect.top));
+        setCheckoutCustomerHeight(next);
+        try { localStorage.setItem("pos-checkout-customer-height", String(Math.round(next))); } catch { /* ignore */ }
+      } else {
+        const cartRect = cartSectionRef.current?.getBoundingClientRect();
+        if (!cartRect) return;
+        const maximum = Math.max(90, Math.min(420, panelRect.height - checkoutCustomerHeight - reservedHeight));
+        const next = Math.max(90, Math.min(maximum, event.clientY - cartRect.top));
+        setCheckoutCartHeight(next);
+        try { localStorage.setItem("pos-checkout-cart-height", String(Math.round(next))); } catch { /* ignore */ }
+      }
+    };
+    const stop = () => setActiveCheckoutResize(null);
+    window.addEventListener("pointermove", resize);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointermove", resize);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, [activeCheckoutResize, checkoutCartHeight, checkoutCustomerHeight]);
+
   const handleCatalogSearch = async (e) => {
     e.preventDefault();
     const query = searchText.trim();
@@ -278,29 +376,17 @@ const Explore = () => {
 
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [activeShift, setActiveShift] = useState(null);
-  const [upsellSuggestions, setUpsellSuggestions] = useState([]);
 
   useEffect(() => {
     fetchCurrentShift().then((res) => setActiveShift(res.data || null)).catch(() => {});
   }, []);
 
-  const cartIdsKey = cartItems.map((c) => c.itemId).join(",");
-  useEffect(() => {
-    if (!cartIdsKey || !isOnline) {
-      setUpsellSuggestions([]);
-      return undefined;
-    }
-    const ids = cartIdsKey.split(",").filter(Boolean);
-    const timer = setTimeout(() => {
-      fetchCartUpsell(ids)
-        .then((res) => setUpsellSuggestions(res.data?.suggestions || []))
-        .catch(() => setUpsellSuggestions([]));
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [cartIdsKey, isOnline]);
-
   return (
-    <div className="explore-container text-light">
+    <div
+      className={`explore-container text-light${isDraggingColumns ? " is-resizing-columns" : ""}`}
+      ref={workspaceRef}
+      style={{ "--pos-left-ratio": columnRatio }}
+    >
       <div className="left-column" ref={leftColRef}>
         {/* One search field handles item text, SKU, and barcode input. */}
         <div className="row g-2 align-items-center pb-2 mb-2 border-bottom border-secondary">
@@ -474,9 +560,49 @@ const Explore = () => {
         </div>
       </div>
 
-      <div className="right-column d-flex flex-column" style={{ overflowY: "auto" }}>
+      <div
+        className={`pos-column-resizer${isDraggingColumns ? " dragging" : ""}`}
+        role="separator"
+        aria-label="Resize product catalog and checkout panels"
+        aria-orientation="vertical"
+        aria-valuemin="48"
+        aria-valuemax="74"
+        aria-valuenow={Math.round(columnRatio * 100)}
+        tabIndex={0}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          setIsDraggingColumns(true);
+        }}
+        onDoubleClick={() => {
+          setColumnRatio(0.64);
+          try { localStorage.setItem("pos-column-ratio", "0.64"); } catch { /* ignore */ }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            const delta = event.key === "ArrowLeft" ? -0.02 : 0.02;
+            setColumnRatio((current) => {
+              const next = Math.max(0.48, Math.min(0.74, current + delta));
+              try { localStorage.setItem("pos-column-ratio", String(next)); } catch { /* ignore */ }
+              return next;
+            });
+          }
+        }}
+        title="Drag to resize the catalog and checkout panels; double-click to reset"
+      >
+        <span />
+      </div>
+
+      <div
+        className={`right-column${activeCheckoutResize ? " is-resizing-checkout" : ""}`}
+        ref={rightColRef}
+        style={{
+          "--pos-checkout-customer-height": `${checkoutCustomerHeight}px`,
+          "--pos-checkout-cart-height": `${checkoutCartHeight}px`,
+        }}
+      >
         {parkedBills.length > 0 && (
-          <div className="p-2 bg-dark border-bottom border-secondary">
+          <div className="parked-bills-panel p-2 bg-dark border-bottom border-secondary">
             <div className="small text-warning fw-bold mb-1">
               <i className="bi bi-clock-history me-1"></i>
               Parked Bills ({parkedBills.length})
@@ -505,12 +631,14 @@ const Explore = () => {
           </div>
         )}
 
-        <div className="customer-form-container">
+        <div className="customer-form-container" ref={customerSectionRef}>
           <CustomerForm
             customerName={customerName}
             mobileNumber={mobileNumber}
             setCustomerName={setCustomerName}
             setMobileNumber={setMobileNumber}
+            customerEmail={customerEmail}
+            setCustomerEmail={setCustomerEmail}
             loyaltyCustomer={loyaltyCustomer}
             setLoyaltyCustomer={setLoyaltyCustomer}
             redeemPoints={redeemPoints}
@@ -518,47 +646,83 @@ const Explore = () => {
           />
         </div>
 
-        <hr className="my-2 text-light" />
+        <div
+          className={`checkout-section-resizer${activeCheckoutResize === "customer" ? " dragging" : ""}`}
+          role="separator"
+          aria-label="Resize customer details and cart sections"
+          aria-orientation="horizontal"
+          aria-valuemin={100}
+          aria-valuemax={300}
+          aria-valuenow={Math.round(checkoutCustomerHeight)}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            setActiveCheckoutResize("customer");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+              event.preventDefault();
+              const delta = event.key === "ArrowUp" ? -10 : 10;
+              const panel = rightColRef.current;
+              const panelHeight = panel?.getBoundingClientRect().height || 0;
+              const parkedHeight = panel?.querySelector(".parked-bills-panel")?.getBoundingClientRect().height || 0;
+              const maximum = Math.max(100, Math.min(300, panelHeight - checkoutCartHeight - CHECKOUT_RESERVED_HEIGHT - parkedHeight));
+              setCheckoutCustomerHeight((current) => {
+                const next = Math.max(100, Math.min(maximum, current + delta));
+                try { localStorage.setItem("pos-checkout-customer-height", String(next)); } catch { /* ignore */ }
+                return next;
+              });
+            }
+          }}
+          title="Drag to resize customer details"
+        ><span /></div>
 
-        <div className="cart-items-container flex-grow-1" style={{ minHeight: "140px", overflowY: "auto" }}>
+        <div className="cart-items-container" ref={cartSectionRef}>
+          <div className="cart-items-heading">
+            <strong>{t("pos_cart_title").replace("{count}", cartItems.length)}</strong>
+          </div>
           <CardItems />
         </div>
 
-        {upsellSuggestions.length > 0 && (
-          <div className="px-2 py-1 bg-dark border-top border-secondary">
-            <div className="d-flex align-items-center justify-content-between mb-1">
-              <span className="text-info fw-semibold" style={{ fontSize: "0.72rem" }}>
-                <i className="bi bi-stars me-1"></i>AI Smart Cart Upsell
-              </span>
-            </div>
-            <div className="d-flex flex-wrap gap-1">
-              {upsellSuggestions.map((sug) => (
-                <button
-                  key={sug.itemId}
-                  type="button"
-                  className="btn btn-outline-info btn-sm py-0 px-2"
-                  style={{ fontSize: "0.72rem" }}
-                  onClick={() => {
-                    const full = itemsData.find((i) => i.itemId === sug.itemId) || sug;
-                    addToCart(full);
-                  }}
-                  title={sug.reason}
-                >
-                  + {sug.name} (₹{Number(sug.price).toFixed(0)})
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <hr className="my-2 text-light" />
+        <div
+          className={`checkout-section-resizer${activeCheckoutResize === "cart" ? " dragging" : ""}`}
+          role="separator"
+          aria-label="Resize cart items and bill summary"
+          aria-orientation="horizontal"
+          aria-valuemin={90}
+          aria-valuemax={420}
+          aria-valuenow={Math.round(checkoutCartHeight)}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            setActiveCheckoutResize("cart");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+              event.preventDefault();
+              const delta = event.key === "ArrowUp" ? -12 : 12;
+              const panel = rightColRef.current;
+              const panelHeight = panel?.getBoundingClientRect().height || 0;
+              const parkedHeight = panel?.querySelector(".parked-bills-panel")?.getBoundingClientRect().height || 0;
+              const maximum = Math.max(90, Math.min(420, panelHeight - checkoutCustomerHeight - CHECKOUT_RESERVED_HEIGHT - parkedHeight));
+              setCheckoutCartHeight((current) => {
+                const next = Math.max(90, Math.min(maximum, current + delta));
+                try { localStorage.setItem("pos-checkout-cart-height", String(next)); } catch { /* ignore */ }
+                return next;
+              });
+            }
+          }}
+          title="Drag to resize cart and bill summary"
+        ><span /></div>
 
         <div className="cart-summary-container">
           <CardSummary
             customerName={customerName}
             mobileNumber={mobileNumber}
+            customerEmail={customerEmail}
             setCustomerName={setCustomerName}
             setMobileNumber={setMobileNumber}
+            setCustomerEmail={setCustomerEmail}
             redeemPoints={redeemPoints}
             setRedeemPoints={setRedeemPoints}
             setLoyaltyCustomer={setLoyaltyCustomer}

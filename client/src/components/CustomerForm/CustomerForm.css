@@ -75,3 +75,352 @@
   .loyalty-points-card { align-items: flex-start; }
   .loyalty-redeem-control { margin-left: auto; }
 }
+.customer-checkout-form {
+  display: grid;
+  gap: 4px;
+  padding: 1px 1px 4px;
+}
+
+.customer-contact-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.customer-contact-row .customer-form-row {
+  display: block;
+  min-width: 0;
+}
+
+.customer-contact-row .customer-form-row > label {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.customer-contact-row .customer-mobile-field,
+.customer-contact-row .customer-email-field {
+  height: 32px;
+}
+
+.customer-name-row {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+.customer-form-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+}
+
+.customer-form-row > label {
+  margin: 0;
+  color: #e2e7ec;
+  font-size: 0.73rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.customer-form-row .form-control,
+.customer-form-row .input-group-text {
+  min-width: 0;
+  min-height: 32px;
+  font-size: 0.8rem;
+}
+
+.customer-form-row .form-control {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.customer-email-field {
+  min-width: 0;
+}
+
+.customer-email-field .form-control {
+  padding-right: 8px;
+}
+
+.customer-email-field .input-group-text {
+  padding: 0 9px;
+  white-space: nowrap;
+  color: #3b4654;
+  background: #eef1f5;
+}
+
+.customer-mobile-field {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.customer-mobile-field > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.customer-mobile-field .customer-loyalty-trigger {
+  width: 36px;
+  min-width: 36px;
+  min-height: 32px;
+  border-radius: 8px;
+}
+
+.customer-loyalty-trigger {
+  display: inline-flex;
+  width: 38px;
+  min-width: 38px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 193, 7, 0.58);
+  border-radius: 9px;
+  background: rgba(255, 193, 7, 0.08);
+  color: #ffd24d;
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.customer-loyalty-trigger:hover {
+  background: rgba(255, 193, 7, 0.16);
+  transform: translateY(-1px);
+}
+
+.customer-loyalty-trigger.has-points {
+  background: rgba(255, 193, 7, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 193, 7, 0.16);
+}
+
+.customer-loyalty-trigger span {
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.loyalty-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 13, 22, 0.68);
+  backdrop-filter: blur(3px);
+}
+
+.loyalty-modal {
+  width: min(100%, 440px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 16px;
+  background: #fff;
+  color: #202b3b;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.34);
+}
+
+.loyalty-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17px 18px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.loyalty-modal-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff5d6;
+  color: #bd8500;
+  font-size: 19px;
+}
+
+.loyalty-modal-header > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.loyalty-modal-header h2 {
+  margin: 0;
+  color: #172b4d;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.loyalty-modal-header p {
+  margin: 3px 0 0;
+  color: #718096;
+  font-size: 12px;
+}
+
+.loyalty-modal-close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: #f2f4f7;
+  color: #596579;
+}
+
+.loyalty-modal-body {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+}
+
+.loyalty-modal-body > label {
+  margin: 0;
+  color: #38465a;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.loyalty-modal-body .form-control,
+.loyalty-modal-body .btn {
+  min-height: 40px;
+}
+
+.loyalty-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 18px;
+  border-top: 1px solid #edf0f4;
+  background: #f8fafc;
+}
+
+.checkout-loyalty-card {
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 193, 7, 0.38);
+  border-radius: 9px;
+  background: linear-gradient(120deg, rgba(255, 193, 7, 0.1), rgba(255, 255, 255, 0.025));
+}
+
+.loyalty-modal .checkout-loyalty-card {
+  border-color: #f4d27d;
+  background: linear-gradient(135deg, #fffaf0, #fff);
+}
+
+.loyalty-modal .checkout-loyalty-copy strong {
+  color: #8a5b00;
+}
+
+.loyalty-modal .checkout-loyalty-copy small,
+.loyalty-modal .checkout-loyalty-earn {
+  color: #596579;
+}
+
+.loyalty-modal .checkout-loyalty-redeem {
+  border-top-color: #e8edf3;
+  color: #344256;
+}
+
+.loyalty-modal .checkout-loyalty-redeem label {
+  color: #344256;
+}
+
+.checkout-loyalty-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkout-loyalty-icon {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(255, 193, 7, 0.14);
+  color: #ffd24d;
+}
+
+.checkout-loyalty-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.checkout-loyalty-copy strong {
+  color: #ffe08a;
+  font-size: 0.82rem;
+}
+
+.checkout-loyalty-copy small,
+.checkout-loyalty-earn {
+  color: #b4bdc5;
+  font-size: 0.68rem;
+}
+
+.checkout-loyalty-discount {
+  color: #69d59b;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.checkout-loyalty-redeem {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #dce2e8;
+  font-size: 0.72rem;
+}
+
+.checkout-loyalty-redeem label {
+  margin: 0 auto 0 0;
+  font-weight: 600;
+}
+
+.checkout-loyalty-redeem input {
+  width: 64px;
+  min-width: 50px;
+  padding: 3px 5px;
+  border: 1px solid #59636b;
+  border-radius: 6px;
+  background: #171c20;
+  color: #fff;
+  text-align: center;
+}
+
+.checkout-loyalty-redeem button {
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 193, 7, 0.45);
+  border-radius: 6px;
+  background: transparent;
+  color: #ffd24d;
+  font-size: 0.68rem;
+}
+
+.checkout-loyalty-earn {
+  display: block;
+}
+
+@container (max-width: 390px) {
+  .customer-form-row {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
+@container (max-width: 350px) {
+  .customer-contact-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}

@@ -6,6 +6,7 @@ import in.hisabkitab.billingsoftware.io.UserResponse;
 import in.hisabkitab.billingsoftware.io.SignUpRequest;
 import in.hisabkitab.billingsoftware.service.AuditLogService;
 import in.hisabkitab.billingsoftware.service.UserService;
+import in.hisabkitab.billingsoftware.service.impl.AccountActivityEmailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.security.Principal;
 
 @RestController
 @RequiredArgsConstructor
@@ -20,6 +22,7 @@ import java.util.Map;
 public class UserController {
     private final UserService userService;
     private final AuditLogService auditLogService;
+    private final AccountActivityEmailService accountActivityEmailService;
 
     @GetMapping("/users")
     public List<UserResponse> readUsers() {
@@ -31,9 +34,18 @@ public class UserController {
         return auditLogService.getRecentCashierLogins();
     }
 
+    @PostMapping("/users/email-verification")
+    public Map<String, String> requestCashierEmailVerification(@RequestBody Map<String, String> body) {
+        if (body == null) throw new BusinessException("Gmail address is required");
+        userService.requestCashierEmailVerification(body.get("email"));
+        return Map.of("message", "A verification code has been sent to the Gmail address");
+    }
+
     @PostMapping("/users")
     public ResponseEntity<UserResponse> createCashier(@RequestBody SignUpRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createCashier(request));
+        UserResponse cashier = userService.createCashier(request);
+        accountActivityEmailService.sendRegistrationAlert(cashier);
+        return ResponseEntity.status(HttpStatus.CREATED).body(cashier);
     }
 
     @PatchMapping("/users/{id}/role")
@@ -54,7 +66,13 @@ public class UserController {
 
     @DeleteMapping("/users/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteUser(@PathVariable String id) {
-        userService.deleteUser(id);
+    public void deleteUser(@PathVariable String id, @RequestBody Map<String, String> body, Principal principal) {
+        userService.deleteUser(id, principal.getName(), body == null ? null : body.get("code"));
+    }
+
+    @PostMapping("/users/{id}/delete-verification")
+    public Map<String, String> requestUserDeletionOtp(@PathVariable String id, Principal principal) {
+        userService.requestUserDeletionOtp(id, principal.getName());
+        return Map.of("message", "A verification code will be sent to the administrator email.");
     }
 }

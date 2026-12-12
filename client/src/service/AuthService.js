@@ -8,6 +8,23 @@ export const signUp = async (data) => apiClient.post("/auth/signup", data);
 
 export const registerStore = async (data) => apiClient.post("/auth/register-store", data);
 
+export const googleLogin = async (credential) => apiClient.post("/auth/google", { credential });
+
+export const registerStoreWithGoogle = async (credential) =>
+  apiClient.post("/auth/google/register-store", { credential });
+
+export const requestStoreSignupOtp = async (email) =>
+  apiClient.post("/auth/signup/email-otp", { email });
+
+export const registerStoreWithEmail = async (data) =>
+  apiClient.post("/auth/signup/email", data);
+
+export const requestAppPasswordReset = async (email) =>
+  apiClient.post("/auth/password-reset/request", { email }, { timeout: 35000 });
+
+export const resetAppPasswordWithOtp = async (data) =>
+  apiClient.post("/auth/password-reset/confirm", data);
+
 export const changeOwnPassword = async (data) => apiClient.put("/account/password", data);
 
 export const fetchMyProfile = async () => apiClient.get("/account/me");

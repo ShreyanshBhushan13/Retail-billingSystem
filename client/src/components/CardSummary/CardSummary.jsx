@@ -5,7 +5,7 @@ import { isValidIndianMobile } from "../../util/indianPhone";
 import "./CardSummary.css";
 import ReceiptPopup from "../ReceiptPopup/ReceiptPopup";
 import toast from "react-hot-toast";
-import { createOrder, deleteOrder } from "../../service/OrderService";
+import { createOrder, deleteOrder, sendOrderReceipt } from "../../service/OrderService";
 import { createRazorpayOrder, verifyPayment } from "../../service/PaymentService";
 import { validatePromoCode } from "../../service/PromoService";
 import { AppConstants } from "../../util/constants";
@@ -21,8 +21,10 @@ const formatRupees = (amount) => new Intl.NumberFormat("en-IN", {
 const CardSummary = ({
   customerName,
   mobileNumber,
+  customerEmail,
   setCustomerName,
   setMobileNumber,
+  setCustomerEmail,
   redeemPoints,
   setRedeemPoints,
   setLoyaltyCustomer,
@@ -40,6 +42,7 @@ const CardSummary = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderDetails, setOrderDetails] = useState(null);
   const [showPopup, setShowPopup] = useState(false);
+  const [receiptEmailStatus, setReceiptEmailStatus] = useState("idle");
 
   // Cash confirmation modal state
   const [cashConfirmOpen, setCashConfirmOpen] = useState(false);
@@ -75,7 +78,7 @@ const CardSummary = ({
 
   const promoDiscount = appliedPromo?.calculatedDiscount || 0;
   const loyaltyPolicy = getStoreLoyaltyPolicy(storeSettings);
-  const { active: loyaltyEnabled, pointValue: loyaltyPointValue, minOrderAmount: loyaltyMinOrder } = loyaltyPolicy;
+  const { active: loyaltyEnabled, pointValue: loyaltyPointValue } = loyaltyPolicy;
   const maxRedeemablePoints = loyaltyEnabled
     ? Math.max(0, Math.floor((subtotal - promoDiscount) / loyaltyPointValue))
     : 0;
@@ -115,6 +118,7 @@ const CardSummary = ({
   const clearAll = () => {
     setCustomerName("");
     setMobileNumber("");
+    setCustomerEmail("");
     setPromoInput("");
     setAppliedPromo(null);
     setCashTendered("");
@@ -142,13 +146,28 @@ const CardSummary = ({
   };
 
   const handleParkBill = () => {
-    if (parkCurrentBill(customerName, mobileNumber)) {
+    if (parkCurrentBill(customerName, mobileNumber, customerEmail)) {
       clearAll();
     }
   };
 
   const handlePrintReceipt = () => {
     window.print();
+  };
+
+  const emailReceiptInBackground = (orderId, receiptEmail = customerEmail) => {
+    if (!orderId || !receiptEmail) return;
+    setReceiptEmailStatus("sending");
+    sendOrderReceipt(orderId)
+      .then(() => {
+        setReceiptEmailStatus("sent");
+        const recipient = receiptEmail.includes("@") ? receiptEmail : `${receiptEmail}@gmail.com`;
+        toast.success(`Receipt sent to ${recipient}`);
+      })
+      .catch((error) => {
+        setReceiptEmailStatus("failed");
+        toast.error(error.response?.data?.message || "Bill completed, but the receipt email could not be sent.");
+      });
   };
 
   const loadRazorpayScript = () => {
@@ -186,6 +205,7 @@ const CardSummary = ({
       const paymentResponse = await verifyPayment(paymentData);
       if (paymentResponse.status === 200) {
         toast.success("UPI payment verified and completed");
+        emailReceiptInBackground(paymentResponse.data.orderId);
         setOrderDetails(paymentResponse.data);
         setShowPopup(true);
         clearAll();
@@ -199,12 +219,19 @@ const CardSummary = ({
   };
 
   const validateBeforeCheckout = (paymentMode) => {
-    if (!customerName || !mobileNumber) {
-      toast.error("Please enter customer name and mobile");
+    if (!customerName?.trim() || !mobileNumber || !customerEmail) {
+      toast.error("Please enter customer name, mobile number, and Gmail address");
       return false;
     }
     if (!isValidIndianMobile(mobileNumber)) {
       document.getElementById("mobileNumber")?.reportValidity();
+      return false;
+    }
+    const gmailUsername = customerEmail.trim();
+    if (!/^[a-z0-9.]+(?:\+[a-z0-9._-]+)?$/i.test(gmailUsername)
+        || gmailUsername.startsWith(".") || gmailUsername.endsWith(".") || gmailUsername.includes("..")) {
+      toast.error("Enter a valid Gmail address");
+      document.getElementById("customerEmail")?.focus();
       return false;
     }
     if (CardItems.length === 0) {
@@ -243,6 +270,7 @@ const CardSummary = ({
     const orderData = {
       customerName,
       phoneNumber: mobileNumber,
+      customerEmail: `${customerEmail.trim().toLowerCase()}@gmail.com`,
       cartItems: CardItems.map((item) => ({
         itemId: item.itemId,
         name: item.name,
@@ -269,6 +297,7 @@ const CardSummary = ({
       offlineQueued: true,
       customerName: customerName || "Walk-in Customer",
       phoneNumber: mobileNumber || "",
+      customerEmail: `${customerEmail.trim().toLowerCase()}@gmail.com`,
       cashierName: currentUser?.name || "Cashier",
       createdAt: new Date().toISOString(),
       paymentMethod: paymentMode.toUpperCase(),
@@ -325,6 +354,7 @@ const CardSummary = ({
 
       if (paymentMode === "cash") {
         toast.success("Cash payment completed");
+        emailReceiptInBackground(savedData.orderId);
         setOrderDetails(savedData);
         setShowPopup(true);
         clearAll();
@@ -486,7 +516,8 @@ const CardSummary = ({
     : "";
 
   return (
-    <div className="mt-1 px-2 pb-2">
+    <div className="pos-checkout-summary mt-1 px-2 pb-2">
+      <div className="pos-checkout-scroll">
       {/* Promo code bar */}
       <div className="input-group input-group-sm mb-2">
         <input
@@ -550,36 +581,9 @@ const CardSummary = ({
             {roundOffAmount >= 0 ? `+₹${roundOffAmount.toFixed(2)}` : `-₹${Math.abs(roundOffAmount).toFixed(2)}`}
           </span>
         </div>
-        <div className="d-flex justify-content-between mb-1 fw-bold fs-6">
-          <span className="text-warning">Grand Total:</span>
-          <span className="text-warning">₹{grandTotal.toFixed(2)}</span>
-        </div>
-        {loyaltyEnabled && grandTotal > 0 && (
-          <div className="text-end text-info mb-2" style={{ fontSize: "0.72rem" }}>
-            {estimatedLoyaltyPoints > 0
-              ? `Earns +${estimatedLoyaltyPoints} loyalty pts (worth ₹${Math.round(estimatedLoyaltyPoints * loyaltyPointValue)})`
-              : `Loyalty starts at ₹${loyaltyMinOrder}+ bill`}
-          </div>
-        )}
-      </div>
 
-      {/* Cash tendered & change calculator */}
-      <div className="d-flex align-items-center gap-2 mb-2">
-        <input
-          type="number"
-          className="form-control form-control-sm"
-          placeholder="Cash Tendered (₹)"
-          value={cashTendered}
-          onChange={(e) => setCashTendered(e.target.value)}
-        />
-        {changeToReturn > 0 && (
-          <span className="badge bg-info text-dark text-nowrap">
-            Change: ₹{changeToReturn.toFixed(2)}
-          </span>
-        )}
       </div>
-
-      {/* Split payment panel */}
+{/* Split payment panel */}
       {splitMode && (
         <div className="bg-dark border border-secondary rounded p-2 mb-2">
           <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
@@ -607,8 +611,41 @@ const CardSummary = ({
         </div>
       )}
 
+      <div className="d-flex gap-2 mt-2 pos-secondary-actions">
+        <button
+          className="btn btn-outline-warning btn-sm flex-grow-1"
+          onClick={handleParkBill}
+          disabled={isProcessing || CardItems.length === 0}
+        >
+          <i className="bi bi-pause-circle me-1"></i>Hold / Park Bill
+        </button>
+        {orderDetails && (
+          <button className="btn btn-warning btn-sm" onClick={() => setShowPopup(true)}>
+            <i className="bi bi-receipt me-1"></i>Last Receipt
+          </button>
+        )}
+      </div>
+
+      </div>
+
       {/* Action buttons */}
-      <div className="d-flex gap-2">
+      <div className="pos-payment-actions">
+        <div className="pos-checkout-grand-total">
+          <span>Grand total</span>
+          <strong>₹{grandTotal.toFixed(2)}</strong>
+        </div>
+        <div className="pos-cash-received-row">
+          <input
+            type="number"
+            className="form-control form-control-sm"
+            placeholder="Cash received (optional)"
+            aria-label="Cash received"
+            value={cashTendered}
+            onChange={(event) => setCashTendered(event.target.value)}
+          />
+          {changeToReturn > 0 && <span>Change {formatRupees(changeToReturn)}</span>}
+        </div>
+        <div className="pos-payment-buttons">
         <button
           className="btn btn-success btn-sm flex-grow-1"
           onClick={() => requestPayment("cash")}
@@ -634,22 +671,6 @@ const CardSummary = ({
         </button>
       </div>
 
-      <div className="d-flex gap-2 mt-2">
-        <button
-          className="btn btn-outline-warning btn-sm flex-grow-1"
-          onClick={handleParkBill}
-          disabled={isProcessing || CardItems.length === 0}
-        >
-          <i className="bi bi-pause-circle me-1"></i>Hold / Park Bill
-        </button>
-        {orderDetails && (
-          <button
-            className="btn btn-warning btn-sm"
-            onClick={() => setShowPopup(true)}
-          >
-            <i className="bi bi-receipt me-1"></i>Last Receipt
-          </button>
-        )}
       </div>
 
       {/* Cash Checkout Confirmation Modal */}
@@ -863,6 +884,8 @@ const CardSummary = ({
           orderDetails={orderDetails}
           onClose={() => setShowPopup(false)}
           onPrint={handlePrintReceipt}
+          onEmailReceipt={() => emailReceiptInBackground(orderDetails.orderId, orderDetails.customerEmail)}
+          emailStatus={receiptEmailStatus}
         />
       )}
     </div>

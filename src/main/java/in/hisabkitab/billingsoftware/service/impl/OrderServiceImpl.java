@@ -73,6 +73,7 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException("Phone number is required");
         }
         String customerPhone = IndianMobileNumber.requireValid(request.getPhoneNumber().trim());
+        String customerEmail = normalizeCustomerGmail(request.getCustomerEmail());
 
         PaymentMethod paymentMethod;
         try {
@@ -203,6 +204,7 @@ public class OrderServiceImpl implements OrderService {
                 .storeId(storeId)
                 .customerName(request.getCustomerName().trim())
                 .phoneNumber(customerPhone)
+                .customerEmail(customerEmail)
                 .subtotal(subtotal)
                 .discountAmount(discountAmount)
                 .tax(tax)
@@ -1036,6 +1038,7 @@ public class OrderServiceImpl implements OrderService {
                 .orderId(order.getOrderId())
                 .customerName(order.getCustomerName())
                 .phoneNumber(order.getPhoneNumber())
+                .customerEmail(order.getCustomerEmail())
                 .subtotal(order.getSubtotal())
                 .discountAmount(order.getDiscountAmount() != null ? order.getDiscountAmount() : 0.0)
                 .tax(order.getTax())
@@ -1194,6 +1197,18 @@ public class OrderServiceImpl implements OrderService {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    private String normalizeCustomerGmail(String rawEmail) {
+        if (rawEmail == null || rawEmail.isBlank()) {
+            return null;
+        }
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+        if (!email.matches("^[a-z0-9.]+(?:\\+[a-z0-9._-]+)?@gmail\\.com$")
+                || email.startsWith(".") || email.endsWith(".") || email.contains("..")) {
+            throw new BusinessException("Enter a valid Gmail address for the receipt");
+        }
+        return email;
     }
 
     private double roundTwo(double value) {

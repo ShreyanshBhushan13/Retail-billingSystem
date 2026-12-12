@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import "./OrderHistory.css";
 import { AppContext } from "../../context/AppContext";
-import { fetchGstReport, latestOrder, refundOrder, summarizeOrders } from "../../service/OrderService";
+import { fetchGstReport, latestOrder, refundOrder, sendOrderReceipt, summarizeOrders } from "../../service/OrderService";
 import { fetchCustomerLedger } from "../../service/CustomerService";
 import ReceiptPopup from "../../components/ReceiptPopup/ReceiptPopup";
 import ShiftDrawerModal from "../../components/ShiftDrawerModal/ShiftDrawerModal";
@@ -39,6 +39,7 @@ const OrderHistory = () => {
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const [receiptEmailStatus, setReceiptEmailStatus] = useState("idle");
   const [refundTarget, setRefundTarget] = useState(null);
   const [refundReason, setRefundReason] = useState("Customer returned item");
   const [refundBusy, setRefundBusy] = useState(false);
@@ -50,6 +51,19 @@ const OrderHistory = () => {
   const [gstReport, setGstReport] = useState(null);
   const [gstLoading, setGstLoading] = useState(false);
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
+
+  const handleEmailReceipt = async () => {
+    if (!selectedReceipt?.orderId) return;
+    setReceiptEmailStatus("sending");
+    try {
+      await sendOrderReceipt(selectedReceipt.orderId);
+      setReceiptEmailStatus("sent");
+      toast.success(`Receipt sent to ${selectedReceipt.customerEmail}`);
+    } catch (error) {
+      setReceiptEmailStatus("failed");
+      toast.error(error.response?.data?.message || "Could not send the receipt email. Please try again.");
+    }
+  };
 
   const loadGstReport = async (targetMonth = gstMonth) => {
     setGstLoading(true);
@@ -562,7 +576,10 @@ const OrderHistory = () => {
                       <td className="d-flex gap-1">
                         <button
                           className="btn btn-outline-warning btn-sm"
-                          onClick={() => setSelectedReceipt(order)}
+                          onClick={() => {
+                            setReceiptEmailStatus("idle");
+                            setSelectedReceipt(order);
+                          }}
                           title="View / Print Receipt"
                         >
                           <i className="bi bi-receipt"></i>
@@ -674,6 +691,8 @@ const OrderHistory = () => {
           orderDetails={selectedReceipt}
           onClose={() => setSelectedReceipt(null)}
           onPrint={() => window.print()}
+          onEmailReceipt={handleEmailReceipt}
+          emailStatus={receiptEmailStatus}
         />
       )}
 
@@ -884,6 +903,7 @@ const OrderHistory = () => {
                               className="btn btn-outline-warning btn-sm mt-1"
                               onClick={() => {
                                 setCustomerLedger(null);
+                                setReceiptEmailStatus("idle");
                                 setSelectedReceipt(ord);
                               }}
                             >

@@ -5,6 +5,7 @@ import in.hisabkitab.billingsoftware.io.OrderRequest;
 import in.hisabkitab.billingsoftware.io.OrderResponse;
 import in.hisabkitab.billingsoftware.io.RefundRequest;
 import in.hisabkitab.billingsoftware.service.OrderService;
+import in.hisabkitab.billingsoftware.service.impl.OrderReceiptEmailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -21,6 +22,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OrderController {
     private final OrderService orderService;
+    private final OrderReceiptEmailService orderReceiptEmailService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -32,6 +34,13 @@ public class OrderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteOrder(@PathVariable String orderId) {
         orderService.deleteOrder(orderId);
+    }
+
+    @PostMapping("/{orderId}/email-receipt")
+    @ResponseStatus(HttpStatus.OK)
+    public Map<String, String> emailReceipt(@PathVariable String orderId) {
+        orderReceiptEmailService.sendCompletedOrderReceipt(orderId);
+        return Map.of("message", "Receipt emailed to the customer's Gmail address");
     }
 
     @PostMapping("/{orderId}/refund")

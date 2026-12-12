@@ -2,11 +2,13 @@ import { useContext, useState } from "react";
 import toast from "react-hot-toast";
 import { AppContext } from "../../context/AppContext";
 import { changeOwnPassword } from "../../service/AuthService";
+import { translateAuthScreen } from "../../i18n/authScreenTranslations";
 
 const EMPTY_FORM = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
-const ChangePasswordModal = ({ open, onClose }) => {
-  const { t } = useContext(AppContext);
+const ChangePasswordModal = ({ open, onClose, isAdmin = false }) => {
+  const { t, language } = useContext(AppContext);
+  const tx = (key) => translateAuthScreen(language, key);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [showPasswords, setShowPasswords] = useState(false);
@@ -23,16 +25,16 @@ const ChangePasswordModal = ({ open, onClose }) => {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (form.newPassword !== form.confirmPassword) {
-      toast.error("New password and confirmation do not match");
+      toast.error(tx("password_mismatch_notice"));
       return;
     }
     setSaving(true);
     try {
       await changeOwnPassword({
-        currentPassword: form.currentPassword,
+        currentPassword: isAdmin ? "" : form.currentPassword,
         newPassword: form.newPassword,
       });
-      toast.success("Password changed successfully");
+      toast.success(tx("password_changed_notice"));
       setForm(EMPTY_FORM);
       setShowPasswords(false);
       onClose();
@@ -63,9 +65,7 @@ const ChangePasswordModal = ({ open, onClose }) => {
         style={{ maxWidth: 460 }}
       >
         <div className="d-flex justify-content-between align-items-center mb-3">
-          <h2 id="change-password-title" className="h5 mb-0">
-            Change password
-          </h2>
+          <h2 id="change-password-title" className="h5 mb-0">{tx("change_password_title")}</h2>
           <button
             type="button"
             className="btn-close"
@@ -75,28 +75,32 @@ const ChangePasswordModal = ({ open, onClose }) => {
           />
         </div>
         <form onSubmit={handleSubmit}>
-          <label htmlFor="current-password" className="form-label">
-            Current password
-          </label>
-          <input
-            id="current-password"
-            type={showPasswords ? "text" : "password"}
-            className="form-control mb-2"
-            autoComplete="current-password"
-            minLength={8}
-            required
-            value={form.currentPassword}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, currentPassword: event.target.value }))
-            }
-          />
+          {!isAdmin && <>
+            <label htmlFor="current-password" className="form-label">
+              {t("login_password")}
+            </label>
+            <input
+              id="current-password"
+              type={showPasswords ? "text" : "password"}
+              className="form-control mb-2"
+              placeholder={tx("password_placeholder")}
+              autoComplete="current-password"
+              minLength={8}
+              required
+              value={form.currentPassword}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, currentPassword: event.target.value }))
+              }
+            />
+          </>}
           <label htmlFor="new-password" className="form-label">
-            New password
+            {t("auth_new_password")}
           </label>
           <input
             id="new-password"
             type={showPasswords ? "text" : "password"}
             className="form-control mb-2"
+            placeholder={tx("new_password_placeholder")}
             autoComplete="new-password"
             minLength={8}
             maxLength={64}
@@ -107,12 +111,13 @@ const ChangePasswordModal = ({ open, onClose }) => {
             }
           />
           <label htmlFor="confirm-password" className="form-label">
-            Confirm new password
+            {tx("confirm_new_password")}
           </label>
           <input
             id="confirm-password"
             type={showPasswords ? "text" : "password"}
             className="form-control mb-2"
+            placeholder={tx("confirm_password_placeholder")}
             autoComplete="new-password"
             minLength={8}
             maxLength={64}
@@ -122,8 +127,7 @@ const ChangePasswordModal = ({ open, onClose }) => {
               setForm((current) => ({ ...current, confirmPassword: event.target.value }))
             }
           />
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <span className="small text-secondary">8 to 64 characters</span>
+          <div className="d-flex justify-content-end align-items-center mb-3">
             <div className="form-check mb-0">
               <input
                 className="form-check-input"
@@ -144,10 +148,10 @@ const ChangePasswordModal = ({ open, onClose }) => {
               onClick={handleClose}
               disabled={saving}
             >
-              Cancel
+              {t("common_cancel")}
             </button>
             <button type="submit" className="btn btn-warning" disabled={saving}>
-              {saving ? "Saving…" : "Change password"}
+              {saving ? t("common_loading") : tx("change_password_title")}
             </button>
           </div>
         </form>

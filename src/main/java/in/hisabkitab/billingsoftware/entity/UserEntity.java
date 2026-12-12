@@ -37,6 +37,9 @@ public class UserEntity {
     private Boolean accessApproved = false;
     @Builder.Default
     private Boolean initialAdmin = false;
+    @Builder.Default
+    @Column(name = "auth_version", nullable = false)
+    private Integer authVersion = 0;
     @CreationTimestamp
     @Column(updatable = false)
     private Timestamp createdAt;

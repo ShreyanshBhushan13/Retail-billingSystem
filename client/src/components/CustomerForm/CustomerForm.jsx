@@ -9,178 +9,220 @@ import toast from "react-hot-toast";
 const CustomerForm = ({
   customerName,
   mobileNumber,
+  customerEmail,
   setCustomerName,
   setMobileNumber,
+  setCustomerEmail,
   loyaltyCustomer,
   setLoyaltyCustomer,
   redeemPoints,
   setRedeemPoints,
 }) => {
   const { storeSettings, t } = useContext(AppContext);
-  const { active: loyaltyEnabled, earnPercent, pointValue, minOrderAmount } = getStoreLoyaltyPolicy(storeSettings);
+  const { active: loyaltyEnabled, earnPercent, pointValue } = getStoreLoyaltyPolicy(storeSettings);
   const [lookingUp, setLookingUp] = useState(false);
+  const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  const redeemRupees = Math.round((Number(redeemPoints) || 0) * pointValue * 100) / 100;
+
+  const updateMobileNumber = (value) => {
+    const next = normalizeIndianMobileInput(value);
+    setMobileNumber(next);
+    if (loyaltyCustomer && next !== loyaltyCustomer.phoneNumber) {
+      setLoyaltyCustomer(null);
+      setRedeemPoints(0);
+    }
+  };
 
   const handleLookupCustomer = async () => {
-    const clean = mobileNumber.trim();
-    if (!isValidIndianMobile(clean)) {
-      toast.error("Enter a valid 10-digit mobile number first");
+    if (!isValidIndianMobile(mobileNumber)) {
+      toast.error("Enter a valid 10-digit mobile number to check loyalty points");
+      document.getElementById(loyaltyOpen ? "loyalty-mobile-number" : "mobileNumber")?.focus();
       return;
     }
     setLookingUp(true);
     try {
-      const res = await lookupCustomerByPhone(clean);
-      if (res.status === 200 && res.data) {
-        setLoyaltyCustomer(res.data);
-        if (!customerName.trim() && res.data.name) {
-          setCustomerName(res.data.name);
-        }
-        toast.success(`${res.data.name || "Customer"}: ${res.data.loyaltyPoints || 0} pts available`);
+      const response = await lookupCustomerByPhone(mobileNumber.trim());
+      if (response.data) {
+        setLoyaltyCustomer(response.data);
+        if (!customerName.trim() && response.data.name) setCustomerName(response.data.name);
+        toast.success(`${response.data.loyaltyPoints || 0} loyalty points available`);
       } else {
         setLoyaltyCustomer(null);
         setRedeemPoints(0);
-        toast("New customer — no loyalty points yet");
+        toast("No loyalty record found for this mobile number");
       }
     } catch {
       setLoyaltyCustomer(null);
       setRedeemPoints(0);
-      toast("No existing loyalty record found for this number");
+      toast("No loyalty record found for this mobile number");
     } finally {
       setLookingUp(false);
     }
   };
 
-  const redeemRupees = Math.round((Number(redeemPoints) || 0) * pointValue * 100) / 100;
-
   return (
-    <div className="p-2">
-      <div className="mb-2">
-        <div className="d-flex align-items-center gap-2">
-          <label htmlFor="mobileNumber" className="col-4 small">
-            {t("pos_mobile")}
-          </label>
-          <div className="input-group input-group-sm">
-            <input
-              type="tel"
-              id="mobileNumber"
-              inputMode="numeric"
-              pattern="[6-9][0-9]{9}"
-              minLength={10}
-              maxLength={10}
-              title={t("pos_phone_title")}
-              className="form-control form-control-sm"
-              placeholder={t("pos_phone_hint")}
-              onChange={(e) => {
-                const next = normalizeIndianMobileInput(e.target.value);
-                setMobileNumber(next);
-                if (loyaltyCustomer && next !== loyaltyCustomer.phoneNumber) {
-                  setLoyaltyCustomer(null);
-                  setRedeemPoints(0);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleLookupCustomer();
-                }
-              }}
-              value={mobileNumber}
-              required
-            />
-            {loyaltyEnabled && (
-              <button
-                type="button"
-                className="btn btn-outline-warning btn-sm"
-                onClick={handleLookupCustomer}
-                disabled={lookingUp}
-                title="Check customer loyalty points"
-              >
-                {lookingUp ? (
-                  <span className="spinner-border spinner-border-sm" />
-                ) : (
-                  <i className="bi bi-award"></i>
-                )}
-              </button>
-            )}
+    <>
+      <div className="customer-checkout-form">
+        <div className="customer-contact-row">
+          <div className="customer-form-row">
+            <label htmlFor="mobileNumber">{t("pos_mobile")}</label>
+            <div className="customer-mobile-field">
+              <input
+                type="tel"
+                id="mobileNumber"
+                inputMode="numeric"
+                pattern="[6-9][0-9]{9}"
+                minLength={10}
+                maxLength={10}
+                title={t("pos_phone_title")}
+                className="form-control form-control-sm"
+                placeholder={t("pos_phone_hint")}
+                onChange={(event) => updateMobileNumber(event.target.value)}
+                value={mobileNumber}
+                required
+              />
+              {loyaltyEnabled && (
+                <button
+                  type="button"
+                  className={`customer-loyalty-trigger${loyaltyCustomer ? " has-points" : ""}`}
+                  onClick={() => setLoyaltyOpen(true)}
+                  title={t("pos_loyalty_check")}
+                  aria-label={t("pos_loyalty_check")}
+                >
+                  <i className="bi bi-award-fill" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="customer-form-row">
+            <label htmlFor="customerEmail">{t("pos_email")}</label>
+            <div className="input-group input-group-sm customer-email-field">
+              <input
+                type="text"
+                id="customerEmail"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                className="form-control"
+                placeholder={t("pos_email_hint")}
+                value={customerEmail}
+                onChange={(event) => setCustomerEmail(event.target.value.replace(/@gmail\.com$/i, ""))}
+                maxLength={64}
+                required
+                aria-describedby="customer-email-domain"
+              />
+              <span className="input-group-text" id="customer-email-domain">@gmail.com</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="mb-2">
-        <div className="d-flex align-items-center gap-2">
-          <label htmlFor="customerName" className="col-4 small">
-            {t("pos_customer")}
-          </label>
+        <div className="customer-form-row customer-name-row">
+          <label htmlFor="customerName">{t("pos_customer")}</label>
           <input
             type="text"
             id="customerName"
             className="form-control form-control-sm"
             placeholder={t("pos_customer_name")}
-            onChange={(e) => setCustomerName(e.target.value)}
+            onChange={(event) => setCustomerName(event.target.value)}
             value={customerName}
             required
           />
         </div>
       </div>
 
-      {loyaltyEnabled && loyaltyCustomer && (
-        <div className="loyalty-points-card mt-2">
-          <div className="d-flex justify-content-between align-items-start w-100 gap-2">
-            <div>
-              <span className="loyalty-balance d-block">
-                <i className="bi bi-award me-1"></i>
-                {loyaltyCustomer.loyaltyPoints} pts (worth ₹{Math.round(loyaltyCustomer.loyaltyPoints * pointValue)} • {loyaltyCustomer.visitCount} visits)
-              </span>
-              <span className="small text-secondary" style={{ fontSize: "0.7rem" }}>
-                Earn {earnPercent}% (1 pt = ₹{pointValue}
-                {minOrderAmount > 0 ? ` on ₹${minOrderAmount}+` : ""})
-              </span>
-            </div>
-            {redeemRupees > 0 && (
-              <span className="badge bg-success bg-opacity-75 text-white">
-                −₹{redeemRupees.toFixed(0)} off
-              </span>
-            )}
-          </div>
-          {loyaltyCustomer.loyaltyPoints > 0 && (
-            <div className="d-flex align-items-center justify-content-between w-100 gap-2 pt-1 border-top border-secondary border-opacity-50">
-              <label className="loyalty-redeem-control flex-grow-1" htmlFor="loyalty-redeem-points">
-                <span>{t("pos_redeem")}</span>
-                <span className="loyalty-points-input flex-grow-1 justify-content-end">
-                  <input
-                    id="loyalty-redeem-points"
-                    type="number"
-                    min={0}
-                    max={loyaltyCustomer.loyaltyPoints}
-                    step={1}
-                    inputMode="numeric"
-                    placeholder="0"
-                    aria-label={t("pos_points_aria").replace("{count}", loyaltyCustomer.loyaltyPoints)}
-                    value={redeemPoints > 0 ? redeemPoints : ""}
-                    onChange={(e) => {
-                      const parsed = Number.parseInt(e.target.value, 10);
-                      const val = e.target.value === "" || Number.isNaN(parsed)
-                        ? 0
-                        : Math.max(0, Math.min(loyaltyCustomer.loyaltyPoints, parsed));
-                      setRedeemPoints(val);
-                    }}
-                    className="loyalty-redeem-input"
-                  />
-                  <span>{t("pos_points")}</span>
-                </span>
-              </label>
-              <button
-                type="button"
-                className="btn btn-outline-warning btn-sm py-0 px-2"
-                style={{ fontSize: "0.72rem", height: "34px" }}
-                onClick={() => setRedeemPoints(redeemPoints > 0 ? 0 : loyaltyCustomer.loyaltyPoints)}
-              >
-                {redeemPoints > 0 ? "Clear" : "Use Max"}
+      {loyaltyEnabled && loyaltyOpen && (
+        <div className="loyalty-modal-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setLoyaltyOpen(false);
+        }}>
+          <section
+            className="loyalty-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="loyalty-modal-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setLoyaltyOpen(false);
+            }}
+          >
+            <header className="loyalty-modal-header">
+              <span className="loyalty-modal-icon"><i className="bi bi-award-fill" aria-hidden="true" /></span>
+              <div>
+                <h2 id="loyalty-modal-title">{t("pos_loyalty_check")}</h2>
+                <p>{t("pos_loyalty_available")}</p>
+              </div>
+              <button type="button" className="loyalty-modal-close" onClick={() => setLoyaltyOpen(false)} aria-label="Close loyalty points">
+                <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
+            </header>
+
+            <div className="loyalty-modal-body">
+              <label htmlFor="loyalty-mobile-number">{t("pos_mobile")}</label>
+              <div className="input-group">
+                <input
+                  id="loyalty-mobile-number"
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="[6-9][0-9]{9}"
+                  maxLength={10}
+                  className="form-control"
+                  placeholder={t("pos_phone_hint")}
+                  autoFocus
+                  value={mobileNumber}
+                  onChange={(event) => updateMobileNumber(event.target.value)}
+                />
+                <button type="button" className="btn btn-warning" onClick={handleLookupCustomer} disabled={lookingUp}>
+                  {lookingUp ? <span className="spinner-border spinner-border-sm" aria-hidden="true" /> : t("pos_loyalty_check")}
+                </button>
+              </div>
+
+              {loyaltyCustomer && (
+                <section className="checkout-loyalty-card" aria-label={t("pos_loyalty_available")}>
+                  <div className="checkout-loyalty-summary">
+                    <span className="checkout-loyalty-icon"><i className="bi bi-award-fill" aria-hidden="true" /></span>
+                    <div className="checkout-loyalty-copy">
+                      <strong>{loyaltyCustomer.loyaltyPoints || 0} {t("pos_points")}</strong>
+                      <small>{t("pos_loyalty_available")} · worth ₹{Math.round((loyaltyCustomer.loyaltyPoints || 0) * pointValue)}</small>
+                    </div>
+                    {redeemRupees > 0 && <span className="checkout-loyalty-discount">−₹{redeemRupees.toFixed(0)}</span>}
+                  </div>
+                  {loyaltyCustomer.loyaltyPoints > 0 && (
+                    <div className="checkout-loyalty-redeem">
+                      <label htmlFor="loyalty-redeem-points">{t("pos_redeem")}</label>
+                      <input
+                        id="loyalty-redeem-points"
+                        type="number"
+                        min="0"
+                        max={loyaltyCustomer.loyaltyPoints}
+                        step="1"
+                        inputMode="numeric"
+                        placeholder="0"
+                        aria-label={t("pos_points_aria").replace("{count}", loyaltyCustomer.loyaltyPoints)}
+                        value={redeemPoints > 0 ? redeemPoints : ""}
+                        onChange={(event) => {
+                          const parsed = Number.parseInt(event.target.value, 10);
+                          const next = event.target.value === "" || Number.isNaN(parsed) ? 0 : parsed;
+                          setRedeemPoints(Math.max(0, Math.min(loyaltyCustomer.loyaltyPoints, next)));
+                        }}
+                      />
+                      <span>{t("pos_points")}</span>
+                      <button type="button" onClick={() => setRedeemPoints(redeemPoints > 0 ? 0 : loyaltyCustomer.loyaltyPoints)}>
+                        {redeemPoints > 0 ? t("pos_loyalty_clear") : t("pos_loyalty_use_max")}
+                      </button>
+                    </div>
+                  )}
+                  <small className="checkout-loyalty-earn">Earn {earnPercent}% · 1 point = ₹{pointValue}</small>
+                </section>
+              )}
             </div>
-          )}
+
+            <footer className="loyalty-modal-footer">
+              <button type="button" className="btn btn-outline-secondary" onClick={() => setLoyaltyOpen(false)}>Close</button>
+            </footer>
+          </section>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

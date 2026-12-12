@@ -68,7 +68,7 @@ public class DataSeeder implements CommandLineRunner {
     private void seedUsers() {
         disableLegacyDemoAccount("admin@store.com");
         disableLegacyDemoAccount("cashier@store.com");
-        log.info("Legacy demo accounts are disabled; create the first administrator with Sign up.");
+        log.info("Legacy demo accounts are disabled; create the first administrator with Google sign-up.");
     }
 
     private void disableLegacyDemoAccount(String email) {

@@ -7,6 +7,7 @@ public class SignUpRequest {
     private String name;
     private String email;
     private String password;
+    private String verificationCode;
 
     // Multi-store onboarding fields (all optional for legacy signups)
     private Boolean createNewStore;

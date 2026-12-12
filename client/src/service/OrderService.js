@@ -32,6 +32,10 @@ export const createOrder = async (order) => {
   return await apiClient.post("/orders", order);
 };
 
+export const sendOrderReceipt = async (orderId) => {
+  return await apiClient.post(`/orders/${encodeURIComponent(orderId)}/email-receipt`);
+};
+
 export const deleteOrder = async (orderId) => {
   return await apiClient.delete(`/orders/${orderId}`);
 };

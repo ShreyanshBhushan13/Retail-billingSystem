@@ -5,7 +5,7 @@ import { fetchItems } from "../service/ItemService.js";
 import { fetchPublicStoreSettings, fetchStoreSettings } from "../service/SettingsService.js";
 import { fetchMyProfile } from "../service/AuthService.js";
 import { getLanguageMeta, translate } from "../i18n/translations.js";
-import { createOrder } from "../service/OrderService.js";
+import { createOrder, sendOrderReceipt } from "../service/OrderService.js";
 import {
   enqueueOfflineOrder,
   listOfflineOrders,
@@ -63,6 +63,7 @@ export const AppContextProvider = (props) => {
   const [CardItems, setCardItems] = useState([]);
   const [customerName, setCustomerName] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [loyaltyCustomer, setLoyaltyCustomer] = useState(null);
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [parkedBills, setParkedBills] = useState(() => {
@@ -165,7 +166,12 @@ export const AppContextProvider = (props) => {
     try {
       for (const entry of queued) {
         try {
-          await createOrder(entry.payload);
+          const orderResponse = await createOrder(entry.payload);
+          if (orderResponse.data?.paymentDetails?.status === "COMPLETED" && entry.payload?.customerEmail) {
+            sendOrderReceipt(orderResponse.data.orderId)
+              .then(() => toast.success(`Receipt sent to ${entry.payload.customerEmail}`))
+              .catch((error) => toast.error(error.response?.data?.message || "Bill synced, but its receipt email could not be sent."));
+          }
           await removeOfflineOrder(entry.offlineRef);
           syncedCount++;
         } catch (err) {
@@ -239,7 +245,7 @@ export const AppContextProvider = (props) => {
     document.title = "HisabKitab";
   }, []);
 
-  const setAuthData = (token, role) => {
+  const setAuthData = useCallback((token, role) => {
     setAuth({ token, role });
     if (token) {
       refreshStoreSettings(true);
@@ -256,7 +262,7 @@ export const AppContextProvider = (props) => {
       setRedeemPoints(0);
       refreshStoreSettings(false);
     }
-  };
+  }, [refreshCatalog, refreshCurrentUser, refreshStoreSettings]);
 
   const addToCart = (item) => {
     const catalogItem = itemsData.find((i) => i.itemId === item.itemId) || item;
@@ -392,7 +398,7 @@ export const AppContextProvider = (props) => {
     setCardItems([]);
   };
 
-  const parkCurrentBill = (customerName, mobileNumber) => {
+  const parkCurrentBill = (customerName, mobileNumber, customerEmail) => {
     if (CardItems.length === 0) {
       toast.error("Cart is empty — nothing to hold");
       return false;
@@ -402,6 +408,7 @@ export const AppContextProvider = (props) => {
       id: `HOLD-${Date.now()}`,
       customerName: customerName || "Walk-in Customer",
       mobileNumber: mobileNumber || "",
+      customerEmail: customerEmail || "",
       items: CardItems,
       total,
       parkedAt: new Date().toISOString(),
@@ -416,6 +423,9 @@ export const AppContextProvider = (props) => {
     const bill = parkedBills.find((b) => b.id === billId);
     if (!bill) return null;
     setCardItems(bill.items || []);
+    setCustomerName(bill.customerName === "Walk-in Customer" ? "" : (bill.customerName || ""));
+    setMobileNumber(bill.mobileNumber || "");
+    setCustomerEmail(bill.customerEmail || "");
     persistParked(parkedBills.filter((b) => b.id !== billId));
     toast.success(`Resumed bill for ${bill.customerName}`);
     return bill;
@@ -456,6 +466,8 @@ export const AppContextProvider = (props) => {
     setCustomerName,
     mobileNumber,
     setMobileNumber,
+    customerEmail,
+    setCustomerEmail,
     loyaltyCustomer,
     setLoyaltyCustomer,
     redeemPoints,

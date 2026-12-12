@@ -49,7 +49,8 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/login", "/auth/signup", "/auth/register-store", "/auth/recovery-reset", "/uploads/**", "/payments/webhook", "/settings/public").permitAll()
+                        .requestMatchers("/login", "/auth/**",
+                                "/uploads/**", "/payments/webhook", "/settings/public").permitAll()
                         .requestMatchers("/ai/admin/**").hasRole("ADMIN")
                         .requestMatchers(
                                 "/categories/**",

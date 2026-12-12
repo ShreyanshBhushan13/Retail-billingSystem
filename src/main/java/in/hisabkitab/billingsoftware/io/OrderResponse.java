@@ -16,6 +16,7 @@ public class OrderResponse {
     private String orderId;
     private String customerName;
     private String phoneNumber;
+    private String customerEmail;
     private List<OrderResponse.OrderItemResponse> items;
     private Double subtotal;
     private Double discountAmount;
