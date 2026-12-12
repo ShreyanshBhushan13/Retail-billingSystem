@@ -1,12 +1,13 @@
 import { assets } from "../../assets/assets";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Menubar.css";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 import { LANGUAGES } from "../../i18n/translations";
 import { fetchAiAnomalies } from "../../service/AiService";
 import { updateItemStock } from "../../service/ItemService";
 import { fetchRecentCashierLogins } from "../../service/UserService";
+import { removeMyProfileImage, uploadMyProfileImage } from "../../service/AuthService";
 import toast from "react-hot-toast";
 import ChangePasswordModal from "../ChangePasswordModal/ChangePasswordModal";
 import {
@@ -54,13 +55,16 @@ const getNotificationMeta = (item) => {
 };
 
 const Menubar = () => {
-  const { setAuthData, auth, storeSettings, language, setLanguage, itemsData, refreshCatalog, t } = useContext(AppContext);
+  const { setAuthData, auth, currentUser, setCurrentUser, storeSettings, language, setLanguage, itemsData, refreshCatalog, t } = useContext(AppContext);
   const [restockingItemId, setRestockingItemId] = useState(null);
   const [anomalyNotifications, setAnomalyNotifications] = useState([]);
   const [cashierLoginNotifications, setCashierLoginNotifications] = useState([]);
   const [seenNotifications, setSeenNotifications] = useState(readSeenNotifications);
   const [dismissedNotifications, setDismissedNotifications] = useState(readDismissedNotifications);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [profilePhotoOpen, setProfilePhotoOpen] = useState(false);
+  const [profilePhotoSaving, setProfilePhotoSaving] = useState(false);
+  const profileFileInputRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -415,34 +419,73 @@ const Menubar = () => {
             </select>
           </li>
 
-          <li className="nav-item">
-            <span className={`badge ${isAdmin ? "bg-warning text-dark" : "bg-info text-dark"}`}>
-              {isAdmin ? t("role_admin").toUpperCase() : t("role_cashier").toUpperCase()}
-            </span>
-          </li>
-
           <li className="nav-item dropdown">
             <a
               href="#"
-              className="nav-link dropdown-toggle d-flex align-items-center gap-1 p-1"
+              className="nav-link dropdown-toggle d-flex align-items-center gap-2 px-2 py-1 rounded-pill bg-secondary bg-opacity-25 border border-secondary"
               id="navbarDropdown"
               role="button"
               data-bs-toggle="dropdown"
               aria-expanded="false"
             >
-              <span
-                className="d-inline-flex align-items-center justify-content-center rounded-circle bg-secondary bg-opacity-50 border border-secondary text-warning"
-                style={{ width: "32px", height: "32px" }}
-              >
-                <i className="bi bi-person-fill"></i>
+              {currentUser?.profileImageUrl ? (
+                <img
+                  src={currentUser.profileImageUrl}
+                  alt={currentUser.name || "Profile"}
+                  width={30}
+                  height={30}
+                  className="rounded-circle object-fit-cover border border-warning"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              ) : (
+                <span
+                  className={`d-inline-flex align-items-center justify-content-center rounded-circle fw-bold text-dark ${isAdmin ? "bg-warning" : "bg-info"}`}
+                  style={{ width: "30px", height: "30px", fontSize: "0.78rem" }}
+                >
+                  {(currentUser?.name || (isAdmin ? "AD" : "CA"))
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((w) => w[0])
+                    .join("")
+                    .toUpperCase()}
+                </span>
+              )}
+              <span className="d-none d-md-flex flex-column text-start lh-1 pe-1">
+                <span className="text-light fw-semibold" style={{ fontSize: "0.8rem", textTransform: "capitalize" }}>
+                  {currentUser?.name
+                    ? currentUser.name.trim().split(/\s+/)[0]
+                    : (isAdmin ? t("role_admin") : t("role_cashier"))}
+                </span>
+                <span
+                  className={`fw-bold ${isAdmin ? "text-warning" : "text-info"}`}
+                  style={{ fontSize: "0.62rem", letterSpacing: "0.05em" }}
+                >
+                  {isAdmin ? t("role_admin").toUpperCase() : t("role_cashier").toUpperCase()}
+                </span>
               </span>
             </a>
             <ul className="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow border-secondary" aria-labelledby="navbarDropdown">
               <li>
-                <span className="dropdown-item-text text-warning small fw-semibold">
-                  <i className="bi bi-shield-check me-2"></i>
-              {t("role_label")}: {isAdmin ? t("role_admin") : t("role_cashier")}
-                </span>
+                <div className="dropdown-item-text px-3 py-2 border-bottom border-secondary mb-1">
+                  <div className="fw-semibold text-white small">{currentUser?.name || "Store User"}</div>
+                  {currentUser?.email && <div className="text-secondary" style={{ fontSize: "0.72rem" }}>{currentUser.email}</div>}
+                  <span className={`badge mt-1 ${isAdmin ? "bg-warning text-dark" : "bg-info text-dark"}`}>
+                    {isAdmin ? t("role_admin") : t("role_cashier")}
+                  </span>
+                </div>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="dropdown-item small"
+                  onClick={() => setProfilePhotoOpen(true)}
+                >
+                  <i className="bi bi-person-circle me-2 text-warning"></i>
+                  Profile Picture
+                </button>
               </li>
               {isAdmin && (
                 <>
@@ -485,6 +528,117 @@ const Menubar = () => {
       open={changePasswordOpen}
       onClose={() => setChangePasswordOpen(false)}
     />
+    {profilePhotoOpen && (
+      <div
+        className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+        style={{ backgroundColor: "rgba(0, 0, 0, 0.72)", zIndex: 1060 }}
+        onClick={() => !profilePhotoSaving && setProfilePhotoOpen(false)}
+      >
+        <section
+          className="card bg-dark text-light border border-warning rounded-4 shadow-lg w-100"
+          style={{ maxWidth: 400 }}
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="card-body p-4">
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h5 className="mb-0 text-warning fw-bold">
+                <i className="bi bi-person-badge me-2"></i>My Profile Picture
+              </h5>
+              <button
+                type="button"
+                className="btn-close btn-close-white"
+                aria-label="Close"
+                disabled={profilePhotoSaving}
+                onClick={() => setProfilePhotoOpen(false)}
+              />
+            </div>
+            <div className="text-center mb-3">
+              {currentUser?.profileImageUrl ? (
+                <img
+                  src={currentUser.profileImageUrl}
+                  alt={currentUser.name || "Profile"}
+                  width={92}
+                  height={92}
+                  className="rounded-circle object-fit-cover border border-warning"
+                />
+              ) : (
+                <span
+                  className={`d-inline-flex align-items-center justify-content-center rounded-circle fw-bold text-dark ${isAdmin ? "bg-warning" : "bg-info"}`}
+                  style={{ width: 92, height: 92, fontSize: "1.75rem" }}
+                >
+                  {(currentUser?.name || (isAdmin ? "AD" : "CA"))
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((w) => w[0])
+                    .join("")
+                    .toUpperCase()}
+                </span>
+              )}
+              <div className="fw-semibold text-white mt-2">{currentUser?.name || "Store User"}</div>
+              <div className="small text-secondary">{currentUser?.email}</div>
+            </div>
+            <input
+              ref={profileFileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setProfilePhotoSaving(true);
+                try {
+                  const res = await uploadMyProfileImage(file);
+                  setCurrentUser(res.data);
+                  toast.success("Profile picture updated");
+                  setProfilePhotoOpen(false);
+                } catch (error) {
+                  toast.error(error.response?.data?.message || "Failed to upload profile picture");
+                } finally {
+                  setProfilePhotoSaving(false);
+                }
+              }}
+            />
+            <div className="d-grid gap-2">
+              <button
+                type="button"
+                className="btn btn-warning fw-semibold"
+                disabled={profilePhotoSaving}
+                onClick={() => profileFileInputRef.current?.click()}
+              >
+                <i className="bi bi-folder2-open me-2"></i>
+                {profilePhotoSaving ? "Saving..." : "Browse PC for Photo"}
+              </button>
+              {currentUser?.profileImageUrl && (
+                <button
+                  type="button"
+                  className="btn btn-outline-danger"
+                  disabled={profilePhotoSaving}
+                  onClick={async () => {
+                    setProfilePhotoSaving(true);
+                    try {
+                      const res = await removeMyProfileImage();
+                      setCurrentUser(res.data);
+                      toast.success("Profile picture removed");
+                      setProfilePhotoOpen(false);
+                    } catch (error) {
+                      toast.error(error.response?.data?.message || "Failed to remove profile picture");
+                    } finally {
+                      setProfilePhotoSaving(false);
+                    }
+                  }}
+                >
+                  <i className="bi bi-trash me-2"></i>Remove Photo (Use Initials)
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    )}
     </>
   );
 };

@@ -34,4 +34,5 @@ public interface OrderService {
             LocalDate fromDate,
             LocalDate toDate);
     int expireStalePendingOrders();
+    Map<String, Object> getGstReport(LocalDate fromDate, LocalDate toDate);
 }

@@ -31,6 +31,10 @@ export const fetchLowStockItems = async () => {
   return await apiClient.get("/items/low-stock");
 };
 
+export const fetchExpiringItems = async (days = 30) => {
+  return await apiClient.get(`/items/expiring?days=${days}`);
+};
+
 export const findItemBySku = async (sku) => {
   return await apiClient.get(`/items/sku/${encodeURIComponent(sku)}`);
 };

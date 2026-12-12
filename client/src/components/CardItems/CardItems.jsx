@@ -3,7 +3,7 @@ import { AppContext } from "../../context/AppContext";
 import "./CardItems.css";
 
 const CardItems = () => {
-  const { CardItems, removeFromCart, updateQuantity, updateCartLine, auth, t } = useContext(AppContext);
+  const { CardItems, removeFromCart, updateQuantity, toggleCartItemUnit, updateCartLine, auth, t } = useContext(AppContext);
   const isAdmin = auth?.role === "ROLE_ADMIN";
   const [editingLineId, setEditingLineId] = useState(null);
 
@@ -18,13 +18,16 @@ const CardItems = () => {
             const lineDiscount = Math.min(lineGross, Math.max(0, Number(item.lineDiscountAmount) || 0));
             const lineNet = Math.max(0, lineGross - lineDiscount);
             const isEditing = isAdmin && editingLineId === item.itemId;
+            const hasPack = Boolean(item.packUnit && Number(item.unitsPerPack) > 1);
+            const mult = item.soldInPack && hasPack ? Number(item.unitsPerPack) : 1;
+            const activeUnit = item.soldInPack && hasPack ? item.packUnit : (item.baseUnit || "pcs");
             return (
               <div key={item.itemId} className="cart-item mb-2 p-2 bg-dark rounded">
                 <div className="d-flex justify-content-between align-items-center mb-1">
                   <div>
                     <h6 className="mb-0 text-light">{item.name}</h6>
                     <small className="text-secondary">
-                      ₹{Number(item.price).toFixed(2)} • GST {item.gstRate ?? 5}%
+                      ₹{Number(item.price).toFixed(2)} / {activeUnit} • GST {item.gstRate ?? 5}%
                       {lineDiscount > 0 && <span className="text-success ms-1">• -₹{lineDiscount.toFixed(2)}</span>}
                     </small>
                   </div>
@@ -83,10 +86,21 @@ const CardItems = () => {
                     <button
                       className="btn btn-primary btn-sm"
                       onClick={() => updateQuantity(item.itemId, item.quantity + 1)}
-                      disabled={item.stockQuantity !== undefined && item.quantity >= item.stockQuantity}
+                      disabled={item.stockQuantity !== undefined && (item.quantity + 1) * mult > item.stockQuantity}
                     >
                       <i className="bi bi-plus"></i>
                     </button>
+                    {hasPack && (
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${item.soldInPack ? "btn-info text-dark fw-semibold" : "btn-outline-info"}`}
+                        style={{ fontSize: "0.7rem", padding: "2px 6px" }}
+                        onClick={() => toggleCartItemUnit(item.itemId)}
+                        title={`Switch between ${item.baseUnit || "pcs"} and ${item.packUnit} (${item.unitsPerPack} ${item.baseUnit || "pcs"})`}
+                      >
+                        {item.soldInPack ? `${item.packUnit} (${item.unitsPerPack})` : (item.baseUnit || "pcs")}
+                      </button>
+                    )}
                   </div>
                   <div className="d-flex align-items-center gap-1">
                     {isAdmin && (

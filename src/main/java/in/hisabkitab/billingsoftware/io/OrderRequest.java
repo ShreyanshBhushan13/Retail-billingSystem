@@ -37,5 +37,6 @@ public class OrderRequest {
         private Integer quantity;
         private Double customUnitPrice;
         private Double lineDiscountAmount;
+        private Boolean soldInPack;
     }
 }

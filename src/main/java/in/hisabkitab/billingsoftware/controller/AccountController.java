@@ -6,11 +6,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
@@ -19,6 +16,31 @@ import java.util.Map;
 @RequestMapping("/account")
 public class AccountController {
     private final UserService userService;
+
+    @GetMapping("/me")
+    public Map<String, Object> me(@AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            throw new BusinessException("Authentication required");
+        }
+        return userService.getMyProfile(principal.getUsername());
+    }
+
+    @PostMapping("/profile-image")
+    public Map<String, Object> uploadProfileImage(@AuthenticationPrincipal UserDetails principal,
+                                                  @RequestPart("file") MultipartFile file) {
+        if (principal == null) {
+            throw new BusinessException("Authentication required");
+        }
+        return userService.updateMyProfileImage(principal.getUsername(), file);
+    }
+
+    @DeleteMapping("/profile-image")
+    public Map<String, Object> removeProfileImage(@AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            throw new BusinessException("Authentication required");
+        }
+        return userService.removeMyProfileImage(principal.getUsername());
+    }
 
     @PutMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)

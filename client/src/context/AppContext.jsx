@@ -3,7 +3,16 @@ import toast from "react-hot-toast";
 import { fetchCategories } from "../service/CategoryService.js";
 import { fetchItems } from "../service/ItemService.js";
 import { fetchPublicStoreSettings, fetchStoreSettings } from "../service/SettingsService.js";
+import { fetchMyProfile } from "../service/AuthService.js";
 import { getLanguageMeta, translate } from "../i18n/translations.js";
+import { createOrder } from "../service/OrderService.js";
+import {
+  enqueueOfflineOrder,
+  listOfflineOrders,
+  loadCatalogCache,
+  removeOfflineOrder,
+  saveCatalogCache,
+} from "../util/offlinePosDb.js";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AppContext = createContext(null);
@@ -33,7 +42,11 @@ export const AppContextProvider = (props) => {
     logoUrl: "",
   });
   const [auth, setAuth] = useState({ token: null, role: null });
+  const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
+  const [pendingOfflineOrders, setPendingOfflineOrders] = useState([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
   const [language, setLanguageState] = useState(() => localStorage.getItem(LANG_KEY) || "en");
 
   const setLanguage = (code) => {
@@ -90,8 +103,11 @@ export const AppContextProvider = (props) => {
     if (!token) return;
     try {
       const [catRes, itemRes] = await Promise.all([fetchCategories(), fetchItems()]);
-      setCategories(catRes.data || []);
-      setItemsData(itemRes.data || []);
+      const cats = catRes.data || [];
+      const items = itemRes.data || [];
+      setCategories(cats);
+      setItemsData(items);
+      saveCatalogCache(storeSettings?.storeId || "default", { categories: cats, itemsData: items });
     } catch (error) {
       const status = error.response?.status;
       if (status === 401 || status === 403) {
@@ -102,9 +118,103 @@ export const AppContextProvider = (props) => {
         setItemsData([]);
         return;
       }
+      if (!error.response) {
+        const cached = await loadCatalogCache(storeSettings?.storeId || "default");
+        if (cached) {
+          setCategories(cached.categories || []);
+          setItemsData(cached.itemsData || []);
+          return;
+        }
+      }
       console.error("Failed to refresh catalog", error);
     }
+  }, [storeSettings?.storeId]);
+
+  const refreshCurrentUser = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setCurrentUser(null);
+      return;
+    }
+    try {
+      const res = await fetchMyProfile();
+      if (res?.data) {
+        setCurrentUser(res.data);
+      }
+    } catch {
+      // ignore profile fetch error if token expired
+    }
   }, []);
+
+  const refreshPendingOfflineOrders = useCallback(async () => {
+    const list = await listOfflineOrders(storeSettings?.storeId || "default");
+    setPendingOfflineOrders(list);
+    return list;
+  }, [storeSettings?.storeId]);
+
+  const syncOfflineOrders = useCallback(async () => {
+    if (syncingOffline) return 0;
+    const queued = await listOfflineOrders(storeSettings?.storeId || "default");
+    if (queued.length === 0) return 0;
+    setSyncingOffline(true);
+    let syncedCount = 0;
+    try {
+      for (const entry of queued) {
+        try {
+          await createOrder(entry.payload);
+          await removeOfflineOrder(entry.offlineRef);
+          syncedCount++;
+        } catch (err) {
+          if (!err?.response) {
+            break; // Still offline
+          }
+          // Server rejected this specific queued order (e.g. out of stock); keep for manual review or notify
+          toast.error(`Offline bill ${entry.offlineRef} failed sync: ${err.response?.data?.message || "Rejected"}`);
+        }
+      }
+      if (syncedCount > 0) {
+        toast.success(`Synced ${syncedCount} offline bill(s) to server`);
+        await refreshCatalog();
+      }
+    } finally {
+      await refreshPendingOfflineOrders();
+      setSyncingOffline(false);
+    }
+    return syncedCount;
+  }, [syncingOffline, storeSettings?.storeId, refreshCatalog, refreshPendingOfflineOrders]);
+
+  const queueOfflineOrder = useCallback(async (payload, receiptPreview) => {
+    const entry = {
+      offlineRef: receiptPreview?.orderId || `OFF-${Date.now()}`,
+      storeId: storeSettings?.storeId || "default",
+      payload,
+      receiptPreview,
+      createdAt: new Date().toISOString(),
+    };
+    await enqueueOfflineOrder(entry);
+    await refreshPendingOfflineOrders();
+    return entry;
+  }, [storeSettings?.storeId, refreshPendingOfflineOrders]);
+
+  useEffect(() => {
+    refreshPendingOfflineOrders();
+  }, [refreshPendingOfflineOrders]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncOfflineOrders();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [syncOfflineOrders]);
 
   useEffect(() => {
     async function loadData() {
@@ -112,14 +222,14 @@ export const AppContextProvider = (props) => {
       const role = localStorage.getItem("role");
       if (token && role) {
         setAuth({ token, role });
-        await Promise.all([refreshStoreSettings(true), refreshCatalog()]);
+        await Promise.all([refreshStoreSettings(true), refreshCatalog(), refreshCurrentUser()]);
       } else {
         await refreshStoreSettings(false);
       }
       setAuthLoading(false);
     }
     loadData();
-  }, [refreshCatalog, refreshStoreSettings]);
+  }, [refreshCatalog, refreshStoreSettings, refreshCurrentUser]);
 
   useEffect(() => {
     document.title = "HisabKitab";
@@ -130,7 +240,9 @@ export const AppContextProvider = (props) => {
     if (token) {
       refreshStoreSettings(true);
       refreshCatalog();
+      refreshCurrentUser();
     } else {
+      setCurrentUser(null);
       setCategories([]);
       setItemsData([]);
       setCardItems([]);
@@ -148,8 +260,9 @@ export const AppContextProvider = (props) => {
 
     const existingItem = CardItems.find((cartItem) => cartItem.itemId === item.itemId);
     if (existingItem) {
-      if (existingItem.quantity + 1 > availableStock) {
-        toast.error(`Only ${availableStock} units of ${item.name} in stock`);
+      const mult = existingItem.soldInPack && existingItem.unitsPerPack > 1 ? existingItem.unitsPerPack : 1;
+      if ((existingItem.quantity + 1) * mult > availableStock) {
+        toast.error(`Only ${availableStock} ${catalogItem.baseUnit || "units"} of ${item.name} in stock`);
         return false;
       }
       setCardItems(
@@ -164,8 +277,13 @@ export const AppContextProvider = (props) => {
         ...CardItems,
         {
           ...item,
+          basePrice: Number(catalogItem.price ?? item.price),
           gstRate: catalogItem.gstRate ?? item.gstRate ?? 5.0,
           stockQuantity: availableStock,
+          baseUnit: catalogItem.baseUnit || "pcs",
+          packUnit: catalogItem.packUnit || "",
+          unitsPerPack: catalogItem.unitsPerPack || 1,
+          soldInPack: false,
           quantity: 1,
         },
       ]);
@@ -214,15 +332,43 @@ export const AppContextProvider = (props) => {
       return;
     }
     const catalogItem = itemsData.find((i) => i.itemId === itemId);
+    const currentCartItem = CardItems.find((c) => c.itemId === itemId);
+    const mult = currentCartItem?.soldInPack && currentCartItem?.unitsPerPack > 1 ? currentCartItem.unitsPerPack : 1;
     const availableStock = catalogItem?.stockQuantity ?? Infinity;
-    if (newQuantity > availableStock) {
-      toast.error(`Only ${availableStock} units available in stock`);
+    if (newQuantity * mult > availableStock) {
+      toast.error(`Only ${availableStock} ${catalogItem?.baseUnit || "units"} available in stock`);
       return;
     }
     setCardItems(
       CardItems.map((cartItem) =>
         cartItem.itemId === itemId ? { ...cartItem, quantity: newQuantity } : cartItem
       )
+    );
+  };
+
+  const toggleCartItemUnit = (itemId) => {
+    const catalogItem = itemsData.find((i) => i.itemId === itemId);
+    setCardItems(
+      CardItems.map((cartItem) => {
+        if (cartItem.itemId !== itemId) return cartItem;
+        const unitsPerPack = Number(cartItem.unitsPerPack || catalogItem?.unitsPerPack || 1);
+        if (unitsPerPack <= 1 || !(cartItem.packUnit || catalogItem?.packUnit)) {
+          return cartItem;
+        }
+        const nextSoldInPack = !cartItem.soldInPack;
+        const basePrice = Number(cartItem.basePrice ?? catalogItem?.price ?? cartItem.price);
+        const availableStock = catalogItem?.stockQuantity ?? cartItem.stockQuantity ?? Infinity;
+        if (nextSoldInPack && cartItem.quantity * unitsPerPack > availableStock) {
+          toast.error(`Need ${cartItem.quantity * unitsPerPack} ${cartItem.baseUnit || "pcs"} for ${cartItem.quantity} ${cartItem.packUnit}`);
+          return cartItem;
+        }
+        return {
+          ...cartItem,
+          soldInPack: nextSoldInPack,
+          price: nextSoldInPack ? Number((basePrice * unitsPerPack).toFixed(2)) : basePrice,
+          customUnitPrice: undefined,
+        };
+      })
     );
   };
 
@@ -284,6 +430,9 @@ export const AppContextProvider = (props) => {
     auth,
     authLoading,
     setAuthData,
+    currentUser,
+    setCurrentUser,
+    refreshCurrentUser,
     itemsData,
     setItemsData,
     refreshCatalog,
@@ -292,8 +441,14 @@ export const AppContextProvider = (props) => {
     CardItems,
     removeFromCart,
     updateQuantity,
+    toggleCartItemUnit,
     updateCartLine,
     clearCart,
+    isOnline,
+    pendingOfflineOrders,
+    syncingOffline,
+    queueOfflineOrder,
+    syncOfflineOrders,
     parkedBills,
     parkCurrentBill,
     resumeParkedBill,

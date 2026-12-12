@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 import { aiAutofillItem, deleteItem, fetchArchivedItems, generateMissingItemImages, permanentlyDeleteItem, restoreItem, updateItem, updateItemStock } from "../../service/ItemService";
+import { fetchExpiryAdvisor } from "../../service/AiService";
 import { assets } from "../../assets/assets";
 import { QRCodeSVG } from "qrcode.react";
 import "./ItemList.css";
@@ -18,6 +19,25 @@ const ItemList = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [aiFillingEdit, setAiFillingEdit] = useState(false);
   const [generatingMissing, setGeneratingMissing] = useState(false);
+  const [expiryPanelOpen, setExpiryPanelOpen] = useState(false);
+  const [expiryLoading, setExpiryLoading] = useState(false);
+  const [expiryAdvisor, setExpiryAdvisor] = useState(null);
+
+  const handleToggleExpiryAdvisor = async () => {
+    const next = !expiryPanelOpen;
+    setExpiryPanelOpen(next);
+    if (next) {
+      setExpiryLoading(true);
+      try {
+        const res = await fetchExpiryAdvisor(30);
+        setExpiryAdvisor(res.data || null);
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Could not load expiry advisor");
+      } finally {
+        setExpiryLoading(false);
+      }
+    }
+  };
 
   const handleGenerateMissingPhotos = async () => {
     setGeneratingMissing(true);
@@ -143,6 +163,12 @@ const ItemList = () => {
       stockQuantity: item.stockQuantity ?? 0,
       lowStockThreshold: item.lowStockThreshold ?? 5,
       gstRate: item.gstRate ?? 5,
+      hsnCode: item.hsnCode || "",
+      batchNumber: item.batchNumber || "",
+      expiryDate: item.expiryDate || "",
+      baseUnit: item.baseUnit || "pcs",
+      packUnit: item.packUnit || "",
+      unitsPerPack: item.unitsPerPack ?? 1,
       description: item.description || "",
       imgUrl: item.imgUrl || "",
     });
@@ -164,6 +190,12 @@ const ItemList = () => {
           stockQuantity: Number(editingItem.stockQuantity),
           lowStockThreshold: Number(editingItem.lowStockThreshold),
           gstRate: Number(editingItem.gstRate),
+          hsnCode: editingItem.hsnCode || "",
+          batchNumber: editingItem.batchNumber || "",
+          expiryDate: editingItem.expiryDate ? editingItem.expiryDate : null,
+          baseUnit: editingItem.baseUnit || "pcs",
+          packUnit: editingItem.packUnit || "",
+          unitsPerPack: Math.max(1, Number(editingItem.unitsPerPack) || 1),
           description: editingItem.description,
         })
       );
@@ -231,17 +263,59 @@ const ItemList = () => {
         {showArchived ? (
           <span className="small text-light text-opacity-75">Archived products</span>
         ) : (
-          <button
-            type="button"
-            className="btn btn-outline-info btn-sm"
-            onClick={handleGenerateMissingPhotos}
-            disabled={generatingMissing}
-          >
-            <i className="bi bi-images me-1"></i>
-            {generatingMissing ? "Generating..." : "Generate Missing Photos"}
-          </button>
+          <div className="d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`btn btn-sm ${expiryPanelOpen ? "btn-warning" : "btn-outline-warning"}`}
+              onClick={handleToggleExpiryAdvisor}
+            >
+              <i className="bi bi-calendar-exclamation me-1"></i>
+              Expiry &amp; AI Advisor
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-info btn-sm"
+              onClick={handleGenerateMissingPhotos}
+              disabled={generatingMissing}
+            >
+              <i className="bi bi-images me-1"></i>
+              {generatingMissing ? "Generating..." : "Generate Missing Photos"}
+            </button>
+          </div>
         )}
       </div>
+      {expiryPanelOpen && !showArchived && (
+        <div className="card bg-dark border border-warning rounded-3 p-3 mb-3">
+          <div className="d-flex justify-content-between align-items-center mb-2">
+            <span className="fw-bold text-warning small">
+              <i className="bi bi-stars me-1"></i>AI Expiry &amp; Markdown Advisor (Next 30 Days)
+            </span>
+            <button type="button" className="btn-close btn-close-white btn-sm" onClick={() => setExpiryPanelOpen(false)} />
+          </div>
+          {expiryLoading ? (
+            <div className="small text-secondary">Checking batch expiry dates...</div>
+          ) : (
+            <>
+              {expiryAdvisor?.advice && (
+                <div className="small text-info mb-2">{expiryAdvisor.advice}</div>
+              )}
+              {(expiryAdvisor?.items || []).length > 0 && (
+                <div className="d-flex flex-wrap gap-2">
+                  {expiryAdvisor.items.map((it) => (
+                    <span
+                      key={it.itemId}
+                      className={`badge ${it.expiryStatus === "EXPIRED" ? "bg-danger" : "bg-warning text-dark"}`}
+                    >
+                      {it.name} {it.batchNumber ? `(${it.batchNumber})` : ""} •{" "}
+                      {it.daysToExpiry < 0 ? "EXPIRED" : `${it.daysToExpiry}d left`} • Sugg: {it.suggestedDiscountPercent}% off
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="row pe-2">
         <div className="input-group mb-3">
           <input
@@ -299,8 +373,30 @@ const ItemList = () => {
                           : "bg-success"
                       }`}
                     >
-                      Stock: {item.stockQuantity ?? 0}
+                      Stock: {item.stockQuantity ?? 0} {item.baseUnit || "pcs"}
                     </span>
+                    {item.packUnit && Number(item.unitsPerPack) > 1 && (
+                      <span className="badge rounded-pill bg-info text-dark">
+                        1 {item.packUnit} = {item.unitsPerPack} {item.baseUnit || "pcs"}
+                      </span>
+                    )}
+                    {item.expiryDate && (
+                      <span
+                        className={`badge rounded-pill ${
+                          item.expiryStatus === "EXPIRED"
+                            ? "bg-danger"
+                            : item.expiryStatus === "EXPIRING_SOON"
+                            ? "bg-warning text-dark"
+                            : "bg-secondary"
+                        }`}
+                      >
+                        {item.expiryStatus === "EXPIRED"
+                          ? "EXPIRED"
+                          : item.daysToExpiry !== null && item.daysToExpiry !== undefined
+                          ? `Exp in ${item.daysToExpiry}d`
+                          : `Exp ${item.expiryDate}`}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -517,15 +613,28 @@ const ItemList = () => {
                   </button>
                 </div>
 
-                <div className="mb-2">
-                  <label className="form-label small text-light text-opacity-75">Item Name</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm bg-dark text-light border-secondary"
-                    value={editingItem.name}
-                    onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
-                    required
-                  />
+                <div className="row g-2 mb-2">
+                  <div className="col-6">
+                    <label className="form-label small text-light text-opacity-75">Item Name</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.name}
+                      onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small text-light text-opacity-75">HSN / SAC (Optional)</label>
+                    <input
+                      type="text"
+                      maxLength={16}
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.hsnCode || ""}
+                      placeholder="e.g. 8418"
+                      onChange={(e) => setEditingItem({ ...editingItem, hsnCode: e.target.value })}
+                    />
+                  </div>
                 </div>
 
                 <div className="row g-2 mb-2">
@@ -590,6 +699,62 @@ const ItemList = () => {
                       <option value={18}>18%</option>
                       <option value={28}>28%</option>
                     </select>
+                  </div>
+                </div>
+
+                <div className="row g-2 mb-2">
+                  <div className="col-6">
+                    <label className="form-label small text-light text-opacity-75">Batch No.</label>
+                    <input
+                      type="text"
+                      maxLength={64}
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.batchNumber || ""}
+                      onChange={(e) => setEditingItem({ ...editingItem, batchNumber: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small text-light text-opacity-75">Expiry Date</label>
+                    <input
+                      type="date"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.expiryDate || ""}
+                      onChange={(e) => setEditingItem({ ...editingItem, expiryDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="row g-2 mb-2">
+                  <div className="col-4">
+                    <label className="form-label small text-light text-opacity-75">Sell Unit</label>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.baseUnit || "pcs"}
+                      onChange={(e) => setEditingItem({ ...editingItem, baseUnit: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label small text-light text-opacity-75">Pack Unit</label>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      placeholder="Box"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.packUnit || ""}
+                      onChange={(e) => setEditingItem({ ...editingItem, packUnit: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label small text-light text-opacity-75">Units/Pack</label>
+                    <input
+                      type="number"
+                      min="1"
+                      className="form-control form-control-sm bg-dark text-light border-secondary"
+                      value={editingItem.unitsPerPack ?? 1}
+                      onChange={(e) => setEditingItem({ ...editingItem, unitsPerPack: e.target.value })}
+                    />
                   </div>
                 </div>
 

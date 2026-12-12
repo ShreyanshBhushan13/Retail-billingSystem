@@ -28,7 +28,7 @@ public class ForecastService {
 
     private final Map<String, CachedForecast> forecastCache = new ConcurrentHashMap<>();
 
-    private record CachedForecast(Map<String, Object> data, long expiresAtMs) {}
+    private record CachedForecast(Map<String, Object> data, String catalogSignature, long expiresAtMs) {}
 
     public Map<String, Object> generateDemandForecastAndMarketInsights() {
         return generateDemandForecastAndMarketInsights(false, "English");
@@ -42,9 +42,14 @@ public class ForecastService {
         String storeId = in.hisabkitab.billingsoftware.Config.StoreContext.getStoreId();
         String targetLang = (language == null || language.isBlank()) ? "English" : language.trim();
         String cacheKey = storeId + ":" + targetLang.toLowerCase(Locale.ENGLISH);
+        // Forecast only items currently available in the active catalog. Archived items stay
+        // out of owner-facing demand and replenishment recommendations.
+        List<ItemEntity> catalogItems = itemRepository.findActiveItemsByStoreId(storeId);
+        String catalogSignature = buildCatalogSignature(catalogItems);
         long now = System.currentTimeMillis();
         CachedForecast hit = forecastCache.get(cacheKey);
-        if (!forceRefresh && hit != null && now < hit.expiresAtMs()) {
+        if (!forceRefresh && hit != null && now < hit.expiresAtMs()
+                && Objects.equals(hit.catalogSignature(), catalogSignature)) {
             return hit.data();
         }
         LocalDate today = LocalDate.now();
@@ -56,10 +61,6 @@ public class ForecastService {
                 .filter(o -> o.getPaymentDetails() != null
                         && o.getPaymentDetails().getStatus() == PaymentDetails.PaymentStatus.COMPLETED)
                 .toList();
-
-        // Forecast only items currently available in the active catalog. Archived items stay
-        // out of owner-facing demand and replenishment recommendations.
-        List<ItemEntity> catalogItems = itemRepository.findActiveItemsByStoreId(storeId);
 
         // Track units sold in recent window (last 7 days) vs prior window (days 8..21)
         LocalDate recentStart = today.minusDays(6);
@@ -175,6 +176,8 @@ public class ForecastService {
             row.put("sku", item.getSku());
             row.put("categoryName", item.getCategory() != null ? item.getCategory().getName() : "");
             row.put("currentStock", stock);
+            row.put("lowStockThreshold", threshold);
+            row.put("needsImmediateRecovery", stock <= threshold || suggestedReorder > 0);
             row.put("soldLast7Days", rec7);
             row.put("predictedNext7Days", predictedNext7d);
             row.put("predictedNext30Days", predictedNext30d);
@@ -242,8 +245,18 @@ public class ForecastService {
         response.put("marketBundles", marketBundles);
         response.put("marketInsights", aiMarketNarrative);
         response.put("generatedAt", LocalDateTime.now().toString());
-        forecastCache.put(cacheKey, new CachedForecast(response, System.currentTimeMillis() + 300_000L));
+        forecastCache.put(cacheKey, new CachedForecast(response, catalogSignature, System.currentTimeMillis() + 300_000L));
         return response;
+    }
+
+    private String buildCatalogSignature(List<ItemEntity> catalogItems) {
+        return catalogItems.stream()
+                .sorted(Comparator.comparing(ItemEntity::getItemId, Comparator.nullsFirst(String::compareTo)))
+                .map(i -> i.getItemId() + ":" + (i.getStockQuantity() != null ? i.getStockQuantity() : 0)
+                        + ":" + (i.getLowStockThreshold() != null ? i.getLowStockThreshold() : 5)
+                        + ":" + (i.getCategory() != null ? i.getCategory().getName() : ""))
+                .reduce((a, b) -> a + "|" + b)
+                .orElse("");
     }
 
     private enum ForecastModel {

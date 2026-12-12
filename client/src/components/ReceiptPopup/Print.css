@@ -1,11 +1,10 @@
 @page {
-  size: 80mm auto;
-  margin: 3mm;
+  margin: 10mm;
 }
 
 @media print {
   html, body, #root {
-    width: 80mm !important;
+    width: 100% !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -17,13 +16,15 @@
   .receipt-popup-overlay * { visibility: visible !important; }
 
   .receipt-popup-overlay {
-    position: absolute !important;
-    inset: 0 auto auto 0 !important;
-    display: block !important;
-    width: 74mm !important;
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: flex-start !important;
+    width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
-    padding: 0 !important;
+    padding: 8mm 0 !important;
     overflow: visible !important;
     background: #fff !important;
     backdrop-filter: none !important;
@@ -31,24 +32,26 @@
 
   .receipt-popup {
     display: block !important;
-    width: 74mm !important;
-    max-width: none !important;
+    width: 100% !important;
+    max-width: 400px !important;
     max-height: none !important;
+    margin: 0 auto !important;
     overflow: visible !important;
-    border: 0 !important;
-    border-radius: 0 !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 10px !important;
     background: #fff !important;
     box-shadow: none !important;
   }
 
   .receipt-actions,
-  .receipt-modal-actions { display: none !important; }
+  .receipt-modal-actions,
+  .receipt-icon-button { display: none !important; }
 
   .receipt-paper {
-    width: 74mm !important;
+    width: 100% !important;
     max-height: none !important;
     overflow: visible !important;
-    padding: 0 1mm !important;
+    padding: 16px !important;
     color: #000 !important;
     font-family: Arial, sans-serif !important;
     font-size: 10pt !important;

@@ -23,12 +23,12 @@ public class ItemController {
     private final ItemService itemService;
     private final AiCopilotService aiCopilotService;
     private final StockMovementService stockMovementService;
+    private final ObjectMapper objectMapper;
 
     @PostMapping("/admin/items")
     @ResponseStatus(HttpStatus.CREATED)
     public ItemResponse addItem(@RequestPart("item") String itemString,
                                 @RequestPart(value = "file", required = false) MultipartFile file) {
-        ObjectMapper objectMapper = new ObjectMapper();
         try {
             ItemRequest itemRequest = objectMapper.readValue(itemString, ItemRequest.class);
             return itemService.add(itemRequest, file);
@@ -42,7 +42,6 @@ public class ItemController {
             @PathVariable String itemId,
             @RequestPart("item") String itemString,
             @RequestPart(value = "file", required = false) MultipartFile file) {
-        ObjectMapper objectMapper = new ObjectMapper();
         try {
             ItemRequest itemRequest = objectMapper.readValue(itemString, ItemRequest.class);
             return itemService.updateItem(itemId, itemRequest, file);
@@ -77,6 +76,11 @@ public class ItemController {
     @GetMapping("/items/low-stock")
     public List<ItemResponse> getLowStockItems() {
         return itemService.fetchLowStockItems();
+    }
+
+    @GetMapping("/items/expiring")
+    public List<ItemResponse> getExpiringItems(@RequestParam(defaultValue = "30") int days) {
+        return itemService.fetchExpiringItems(days);
     }
 
     @GetMapping("/items/sku/{sku}")

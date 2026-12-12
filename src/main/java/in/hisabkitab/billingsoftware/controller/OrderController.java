@@ -70,6 +70,25 @@ public class OrderController {
         return orderService.summarizeOrdersStructured(lang, searchValue, paymentMethod, status, fromDate, toDate);
     }
 
+    @GetMapping("/gst-report")
+    public Map<String, Object> getGstReport(
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        LocalDate start = fromDate;
+        LocalDate end = toDate;
+        if (month != null && !month.isBlank() && start == null && end == null) {
+            try {
+                java.time.YearMonth ym = java.time.YearMonth.parse(month.trim());
+                start = ym.atDay(1);
+                end = ym.atEndOfMonth();
+            } catch (Exception ex) {
+                throw new BusinessException("Invalid month format; expected YYYY-MM");
+            }
+        }
+        return orderService.getGstReport(start, end);
+    }
+
     private LocalDate parseOptionalDate(String raw, String field) {
         if (raw == null || raw.isBlank()) {
             return null;

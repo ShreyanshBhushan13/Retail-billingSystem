@@ -21,6 +21,7 @@ const ItemForm = () => {
   const [aiLoading, setAiLoading] = useState(false);
   const [csvLoading, setCsvLoading] = useState(false);
   const [showNameSuggestions, setShowNameSuggestions] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [data, setData] = useState({
     name: "",
     description: "",
@@ -28,6 +29,12 @@ const ItemForm = () => {
     purchaseCost: "",
     categoryId: "",
     sku: "",
+    hsnCode: "",
+    batchNumber: "",
+    expiryDate: "",
+    baseUnit: "pcs",
+    packUnit: "",
+    unitsPerPack: 1,
     skuSuggestedByAi: false,
     stockQuantity: 20,
     lowStockThreshold: 5,
@@ -148,6 +155,8 @@ const ItemForm = () => {
       ...data,
       price: Number(data.price),
       purchaseCost: data.purchaseCost === "" ? null : Number(data.purchaseCost),
+      expiryDate: data.expiryDate ? data.expiryDate : null,
+      unitsPerPack: Math.max(1, Number(data.unitsPerPack) || 1),
       stockQuantity: Number(data.stockQuantity),
       lowStockThreshold: Number(data.lowStockThreshold),
       gstRate: Number(data.gstRate),
@@ -182,6 +191,12 @@ const ItemForm = () => {
           purchaseCost: "",
           categoryId: "",
           sku: "",
+          hsnCode: "",
+          batchNumber: "",
+          expiryDate: "",
+          baseUnit: "pcs",
+          packUnit: "",
+          unitsPerPack: 1,
           skuSuggestedByAi: false,
           stockQuantity: 20,
           lowStockThreshold: 5,
@@ -341,24 +356,7 @@ const ItemForm = () => {
                       ))}
                     </select>
                   </div>
-                  <div className="col-12 col-sm-6">
-                    <label htmlFor="sku" className="form-label mb-1">
-                      SKU / Internal Barcode
-                    </label>
-                    <input
-                      type="text"
-                      name="sku"
-                      id="sku"
-                      className="form-control form-control-sm"
-                      placeholder="Enter SKU (optional)"
-                      onChange={onchangeHandler}
-                      value={data.sku}
-                    />
-                  </div>
-                </div>
-
-                <div className="row g-2 mb-2">
-                  <div className="col-12 col-sm-4">
+                  <div className="col-6 col-sm-3">
                     <label htmlFor="price" className="form-label mb-1">
                       Price (₹) <span className="text-danger">*</span>
                     </label>
@@ -373,22 +371,8 @@ const ItemForm = () => {
                       value={data.price}
                     />
                   </div>
-                  <div className="col-12 col-sm-4">
-                    <label htmlFor="purchaseCost" className="form-label mb-1">Purchase Cost (₹)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      name="purchaseCost"
-                      id="purchaseCost"
-                      className="form-control form-control-sm"
-                      placeholder="Optional"
-                      onChange={onchangeHandler}
-                      value={data.purchaseCost}
-                    />
-                  </div>
-                  <div className="col-12 col-sm-4">
-                    <label htmlFor="gstRate" className="form-label mb-1">GST Rate (%)</label>
+                  <div className="col-6 col-sm-3">
+                    <label htmlFor="gstRate" className="form-label mb-1">GST Rate</label>
                     <select
                       name="gstRate"
                       id="gstRate"
@@ -406,7 +390,7 @@ const ItemForm = () => {
                 </div>
 
                 <div className="row g-2 mb-2">
-                  <div className="col-12 col-sm-6">
+                  <div className="col-4">
                     <label htmlFor="stockQuantity" className="form-label mb-1">Initial Stock</label>
                     <input
                       type="number"
@@ -418,7 +402,7 @@ const ItemForm = () => {
                       value={data.stockQuantity}
                     />
                   </div>
-                  <div className="col-12 col-sm-6">
+                  <div className="col-4">
                     <label htmlFor="lowStockThreshold" className="form-label mb-1">Low Stock Alert</label>
                     <input
                       type="number"
@@ -430,6 +414,134 @@ const ItemForm = () => {
                       value={data.lowStockThreshold}
                     />
                   </div>
+                  <div className="col-4">
+                    <label htmlFor="purchaseCost" className="form-label mb-1">Cost Price (₹)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      name="purchaseCost"
+                      id="purchaseCost"
+                      className="form-control form-control-sm"
+                      placeholder="Optional"
+                      onChange={onchangeHandler}
+                      value={data.purchaseCost}
+                    />
+                  </div>
+                </div>
+
+                <div className="mb-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm w-100 d-flex justify-content-between align-items-center text-dark bg-light border-secondary-subtle"
+                    onClick={() => setShowAdvanced((prev) => !prev)}
+                  >
+                    <span className="small fw-semibold">
+                      <i className={`bi ${showAdvanced ? "bi-chevron-up" : "bi-sliders2"} me-1`}></i>
+                      More Details (SKU, HSN, Batch, Expiry, Pack Units)
+                    </span>
+                    <span className="badge text-bg-light border text-secondary">
+                      {data.sku || data.hsnCode || data.batchNumber || data.expiryDate || data.packUnit
+                        ? "Configured"
+                        : "Optional"}
+                    </span>
+                  </button>
+
+                  {showAdvanced && (
+                    <div className="p-2 mt-2 rounded border bg-light bg-opacity-50">
+                      <div className="row g-2 mb-2">
+                        <div className="col-12 col-sm-4">
+                          <label htmlFor="sku" className="form-label mb-1 small">SKU / Barcode</label>
+                          <input
+                            type="text"
+                            name="sku"
+                            id="sku"
+                            className="form-control form-control-sm"
+                            placeholder="Auto / Optional"
+                            onChange={onchangeHandler}
+                            value={data.sku}
+                          />
+                        </div>
+                        <div className="col-6 col-sm-4">
+                          <label htmlFor="hsnCode" className="form-label mb-1 small">HSN / SAC</label>
+                          <input
+                            type="text"
+                            name="hsnCode"
+                            id="hsnCode"
+                            maxLength={16}
+                            className="form-control form-control-sm"
+                            placeholder="e.g. 8418"
+                            onChange={onchangeHandler}
+                            value={data.hsnCode}
+                          />
+                        </div>
+                        <div className="col-6 col-sm-4">
+                          <label htmlFor="batchNumber" className="form-label mb-1 small">Batch No.</label>
+                          <input
+                            type="text"
+                            name="batchNumber"
+                            id="batchNumber"
+                            maxLength={64}
+                            className="form-control form-control-sm"
+                            placeholder="Optional"
+                            onChange={onchangeHandler}
+                            value={data.batchNumber}
+                          />
+                        </div>
+                      </div>
+                      <div className="row g-2">
+                        <div className="col-6 col-sm-4">
+                          <label htmlFor="expiryDate" className="form-label mb-1 small">Expiry Date</label>
+                          <input
+                            type="date"
+                            name="expiryDate"
+                            id="expiryDate"
+                            className="form-control form-control-sm"
+                            onChange={onchangeHandler}
+                            value={data.expiryDate}
+                          />
+                        </div>
+                        <div className="col-6 col-sm-3">
+                          <label htmlFor="baseUnit" className="form-label mb-1 small">Sell Unit</label>
+                          <input
+                            type="text"
+                            name="baseUnit"
+                            id="baseUnit"
+                            maxLength={24}
+                            className="form-control form-control-sm"
+                            placeholder="pcs"
+                            onChange={onchangeHandler}
+                            value={data.baseUnit}
+                          />
+                        </div>
+                        <div className="col-6 col-sm-3">
+                          <label htmlFor="packUnit" className="form-label mb-1 small">Pack Unit</label>
+                          <input
+                            type="text"
+                            name="packUnit"
+                            id="packUnit"
+                            maxLength={24}
+                            className="form-control form-control-sm"
+                            placeholder="Box"
+                            onChange={onchangeHandler}
+                            value={data.packUnit}
+                          />
+                        </div>
+                        <div className="col-6 col-sm-2">
+                          <label htmlFor="unitsPerPack" className="form-label mb-1 small">Units/Pack</label>
+                          <input
+                            type="number"
+                            name="unitsPerPack"
+                            id="unitsPerPack"
+                            min="1"
+                            className="form-control form-control-sm"
+                            onChange={onchangeHandler}
+                            value={data.unitsPerPack}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mb-2">

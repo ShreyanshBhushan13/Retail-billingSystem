@@ -32,6 +32,7 @@ public class UserEntity {
     private String password;
     private String role;
     private String name;
+    private String profileImageUrl;
     @Builder.Default
     private Boolean accessApproved = false;
     @Builder.Default

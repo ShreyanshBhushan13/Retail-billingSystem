@@ -22,6 +22,7 @@ public interface ItemService {
     List<ItemResponse> receiveStock(List<StockReceiptLine> lines);
     List<ItemResponse> receiveStock(List<StockReceiptLine> lines, String movementType, String reference);
     List<ItemResponse> fetchLowStockItems();
+    List<ItemResponse> fetchExpiringItems(int days);
     ItemResponse findBySku(String sku);
     BulkImportResponse bulkImportCsv(MultipartFile file);
 }

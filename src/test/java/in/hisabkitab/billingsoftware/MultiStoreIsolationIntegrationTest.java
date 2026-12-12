@@ -742,6 +742,112 @@ class MultiStoreIsolationIntegrationTest {
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.updatedCount").isNumber());
+
+        // 19. HSN code + GSTR-1 tax slab report & Cash Shift X/Z-Report with store isolation
+        String hsnItemId = addItem(tokenA, Map.of(
+                "name", "HSN Wellness Pack",
+                "sku", "HSN-VIT-001",
+                "hsnCode", "300490",
+                "price", 200,
+                "categoryId", catAId,
+                "stockQuantity", 10,
+                "lowStockThreshold", 2,
+                "gstRate", 12
+        )).path("itemId").asText();
+
+        JsonNode openShift = postJson("/shifts/open", tokenA, Map.of(
+                "openingCash", 1000.0,
+                "notes", "Morning counter"
+        ), 200);
+        assertEquals("OPEN", openShift.path("status").asText());
+
+        postJson("/orders", tokenA, Map.of(
+                "customerName", "GSTR Customer",
+                "phoneNumber", "9876543211",
+                "paymentMethod", "CASH",
+                "cartItems", List.of(Map.of(
+                        "itemId", hsnItemId,
+                        "name", "HSN Wellness Pack",
+                        "price", 200,
+                        "quantity", 1
+                ))
+        ), 201);
+
+        JsonNode liveXReport = getJson("/shifts/current", tokenA);
+        assertTrue(liveXReport.path("cashSales").asDouble() >= 224.0);
+        assertTrue(liveXReport.path("expectedCash").asDouble() >= 1224.0);
+
+        JsonNode closedZReport = postJson("/shifts/close", tokenA, Map.of(
+                "actualCash", 1200.0,
+                "notes", "End of shift"
+        ), 200);
+        assertEquals("CLOSED", closedZReport.path("status").asText());
+        assertTrue(closedZReport.path("variance").asDouble() < 0.0);
+        assertFalse(closedZReport.path("aiWatchdogNote").asText().isBlank());
+
+        JsonNode shiftsB = getJson("/shifts", tokenB);
+        assertEquals(0, shiftsB.size());
+
+        JsonNode gstReport = getJson("/orders/gst-report", tokenA);
+        assertTrue(gstReport.path("completedOrders").asInt() >= 1);
+        assertTrue(gstReport.path("slabSummary").isArray() && gstReport.path("slabSummary").size() >= 1);
+        assertTrue(gstReport.path("hsnSummary").toString().contains("300490"));
+
+        // Batch, Expiry, Multi-Unit Conversion & AI Advisor / Upsell
+        String batchItemJson = objectMapper.writeValueAsString(Map.ofEntries(
+                Map.entry("name", "Expiry Milk Carton"),
+                Map.entry("price", 30),
+                Map.entry("categoryId", catAId),
+                Map.entry("description", "Fresh milk"),
+                Map.entry("sku", "MILK-B12"),
+                Map.entry("batchNumber", "BATCH-12"),
+                Map.entry("expiryDate", java.time.LocalDate.now().plusDays(5).toString()),
+                Map.entry("baseUnit", "pcs"),
+                Map.entry("packUnit", "Box"),
+                Map.entry("unitsPerPack", 12),
+                Map.entry("stockQuantity", 36),
+                Map.entry("gstRate", 5)
+        ));
+        MvcResult batchRes = mockMvc.perform(multipart("/admin/items")
+                        .file(new MockMultipartFile("item", "", "application/json", batchItemJson.getBytes()))
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String batchItemId = objectMapper.readTree(batchRes.getResponse().getContentAsString()).path("itemId").asText();
+
+        JsonNode expiring = getJson("/items/expiring?days=30", tokenA);
+        assertTrue(expiring.toString().contains("BATCH-12"));
+        assertTrue(expiring.toString().contains("EXPIRING_SOON"));
+
+        JsonNode expiryAdvice = getJson("/ai/expiry-advisor?days=30", tokenA);
+        assertFalse(expiryAdvice.path("advice").asText().isBlank());
+
+        JsonNode packOrder = postJson("/orders", tokenA, Map.of(
+                "customerName", "Pack Buyer",
+                "phoneNumber", "9876543212",
+                "paymentMethod", "CASH",
+                "cartItems", List.of(Map.of(
+                        "itemId", batchItemId,
+                        "name", "Expiry Milk Carton",
+                        "price", 360,
+                        "quantity", 2,
+                        "soldInPack", true
+                ))
+        ), 201);
+        assertEquals("Box", packOrder.path("items").get(0).path("unitLabel").asText());
+        assertEquals(12, packOrder.path("items").get(0).path("packMultiplier").asInt());
+
+        JsonNode itemsAfterPack = getJson("/items", tokenA);
+        int remainingMilkStock = -1;
+        for (JsonNode it : itemsAfterPack) {
+            if (batchItemId.equals(it.path("itemId").asText())) {
+                remainingMilkStock = it.path("stockQuantity").asInt();
+            }
+        }
+        assertEquals(12, remainingMilkStock);
+
+        JsonNode upsell = postJson("/ai/upsell", tokenA, Map.of("itemIds", List.of(batchItemId)), 200);
+        assertTrue(upsell.path("suggestions").isArray() && upsell.path("suggestions").size() >= 1);
     }
 
     private JsonNode postJson(String url, Map<String, Object> body, int expectedStatus) throws Exception {

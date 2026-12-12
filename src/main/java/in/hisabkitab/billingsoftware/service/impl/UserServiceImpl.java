@@ -14,15 +14,25 @@ import in.hisabkitab.billingsoftware.service.AuditLogService;
 import in.hisabkitab.billingsoftware.service.StoreSettingsService;
 import in.hisabkitab.billingsoftware.service.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,6 +46,9 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
     private final StoreSettingsService storeSettingsService;
+
+    @Value("${app.base-url:http://localhost:8080}")
+    private String appBaseUrl;
 
     @Override
     @Transactional
@@ -412,6 +425,61 @@ public class UserServiceImpl implements UserService {
         guardAdminLockout(user, storeId, "deleted");
         userRepository.delete(user);
         auditLogService.logForStore(storeId, "DELETE_USER", "USER", id, "Deleted user " + user.getEmail());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getMyProfile(String loginId) {
+        UserEntity user = findByLoginId(loginId);
+        return toProfileMap(user);
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> updateMyProfileImage(String loginId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Select a profile photo to upload");
+        }
+        UserEntity user = findByLoginId(loginId);
+        String storeId = user.getStoreId() != null ? user.getStoreId() : StoreContext.getStoreId();
+        try {
+            String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+            String fileName = "profile-" + user.getUserId() + "-" + UUID.randomUUID().toString().substring(0, 8)
+                    + (ext != null && !ext.isBlank() ? "." + ext : ".png");
+            Path uploadPath = Paths.get("uploads", storeId, "profiles").toAbsolutePath().normalize();
+            Files.createDirectories(uploadPath);
+            Files.copy(file.getInputStream(), uploadPath.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+            user.setProfileImageUrl(appBaseUrl + "/uploads/" + storeId + "/profiles/" + fileName);
+            userRepository.save(user);
+            return toProfileMap(user);
+        } catch (IOException ex) {
+            throw new BusinessException("Failed to upload profile picture: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> removeMyProfileImage(String loginId) {
+        UserEntity user = findByLoginId(loginId);
+        user.setProfileImageUrl(null);
+        userRepository.save(user);
+        return toProfileMap(user);
+    }
+
+    private UserEntity findByLoginId(String loginId) {
+        return userRepository.findByEmailIgnoreCase(loginId)
+                .or(() -> userRepository.findByUserId(loginId))
+                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + loginId));
+    }
+
+    private Map<String, Object> toProfileMap(UserEntity user) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("userId", user.getUserId());
+        map.put("name", user.getName() != null ? user.getName() : "");
+        map.put("email", user.getEmail() != null ? user.getEmail() : "");
+        map.put("role", user.getRole() != null ? user.getRole() : "ROLE_USER");
+        map.put("profileImageUrl", user.getProfileImageUrl());
+        return map;
     }
 
     private void guardAdminLockout(UserEntity targetUser, String storeId, String actionVerb) {

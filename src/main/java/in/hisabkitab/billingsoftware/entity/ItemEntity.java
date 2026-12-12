@@ -10,6 +10,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "tbl_items", uniqueConstraints = {
@@ -39,6 +40,26 @@ public class ItemEntity {
     private String description;
 
     private String sku;
+
+    @Column(name = "hsn_code", length = 16)
+    private String hsnCode;
+
+    @Column(name = "batch_number", length = 64)
+    private String batchNumber;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
+
+    @Column(name = "base_unit", length = 24)
+    @Builder.Default
+    private String baseUnit = "pcs";
+
+    @Column(name = "pack_unit", length = 24)
+    private String packUnit;
+
+    @Column(name = "units_per_pack")
+    @Builder.Default
+    private Integer unitsPerPack = 1;
 
     @Builder.Default
     private Integer stockQuantity = 0;

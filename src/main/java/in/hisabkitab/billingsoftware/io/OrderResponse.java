@@ -38,10 +38,13 @@ public class OrderResponse {
     public static class OrderItemResponse {
         private String itemId;
         private String name;
+        private String hsnCode;
         private Double price;
         private Double lineDiscountAmount;
         private Integer quantity;
         private Double gstRate;
         private Double taxAmount;
+        private String unitLabel;
+        private Integer packMultiplier;
     }
 }

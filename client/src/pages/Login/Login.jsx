@@ -39,7 +39,7 @@ const Login = () => {
         localStorage.setItem("token", response.data.token);
         localStorage.setItem("role", response.data.role);
         setAuthData(response.data.token, response.data.role);
-        navigate(response.data.role === "ROLE_ADMIN" ? "/users" : "/dashboard");
+        navigate("/dashboard");
       }
     } catch (error) {
       const status = error.response?.status;

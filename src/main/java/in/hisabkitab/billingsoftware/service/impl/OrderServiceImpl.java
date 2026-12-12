@@ -97,17 +97,24 @@ public class OrderServiceImpl implements OrderService {
                 throw new ResourceNotFoundException("Item is archived: " + cartItem.getItemId());
             }
 
+            int unitsPerPack = (Boolean.TRUE.equals(cartItem.getSoldInPack())
+                    && item.getUnitsPerPack() != null && item.getUnitsPerPack() > 1)
+                    ? item.getUnitsPerPack()
+                    : 1;
+            int deductQty = cartItem.getQuantity() * unitsPerPack;
+
             int available = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
-            if (available < cartItem.getQuantity()) {
+            if (available < deductQty) {
                 throw new InsufficientStockException(
-                        "Insufficient stock for '" + item.getName() + "'. Available: " + available);
+                        "Insufficient stock for '" + item.getName() + "'. Available: " + available + " " +
+                                (item.getBaseUnit() != null ? item.getBaseUnit() : "pcs"));
             }
 
             // Deduct stock atomically under pessimistic lock
-            item.setStockQuantity(available - cartItem.getQuantity());
+            item.setStockQuantity(available - deductQty);
             itemRepository.save(item);
 
-            double catalogPrice = item.getPrice().doubleValue();
+            double catalogPrice = roundTwo(item.getPrice().doubleValue() * unitsPerPack);
             double unitPrice = catalogPrice;
             if (cartItem.getCustomUnitPrice() != null
                     && Math.abs(cartItem.getCustomUnitPrice() - catalogPrice) > 0.009) {
@@ -119,6 +126,10 @@ public class OrderServiceImpl implements OrderService {
                 }
                 unitPrice = roundTwo(cartItem.getCustomUnitPrice());
             }
+
+            String unitLabel = unitsPerPack > 1 && item.getPackUnit() != null && !item.getPackUnit().isBlank()
+                    ? item.getPackUnit()
+                    : (item.getBaseUnit() != null && !item.getBaseUnit().isBlank() ? item.getBaseUnit() : "pcs");
 
             double lineGross = roundTwo(unitPrice * cartItem.getQuantity());
             double lineDiscount = cartItem.getLineDiscountAmount() != null
@@ -141,11 +152,14 @@ public class OrderServiceImpl implements OrderService {
             orderItems.add(OrderItemEntity.builder()
                     .itemId(item.getItemId())
                     .name(item.getName())
+                    .hsnCode(item.getHsnCode())
                     .price(unitPrice)
                     .lineDiscountAmount(lineDiscount)
                     .quantity(cartItem.getQuantity())
                     .gstRate(gstRate)
                     .taxAmount(lineTax)
+                    .unitLabel(unitLabel)
+                    .packMultiplier(unitsPerPack)
                     .build());
         }
 
@@ -218,7 +232,8 @@ public class OrderServiceImpl implements OrderService {
         for (OrderItemEntity orderItem : orderItems) {
             itemRepository.findByItemIdAndStoreId(orderItem.getItemId(), storeId).ifPresent(item -> {
                 int after = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
-                int quantity = orderItem.getQuantity() != null ? orderItem.getQuantity() : 0;
+                int mult = orderItem.getPackMultiplier() != null && orderItem.getPackMultiplier() > 0 ? orderItem.getPackMultiplier() : 1;
+                int quantity = (orderItem.getQuantity() != null ? orderItem.getQuantity() : 0) * mult;
                 stockMovementService.recordForStore(storeId, item.getItemId(), orderItem.getName(), "SALE", -quantity,
                         after + quantity, after, stockReference);
             });
@@ -313,7 +328,8 @@ public class OrderServiceImpl implements OrderService {
             for (OrderItemEntity oi : order.getItems()) {
                 itemRepository.findByItemIdAndStoreIdForUpdate(oi.getItemId(), orderStoreId).ifPresent(item -> {
                     int current = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
-                    int restored = oi.getQuantity() != null ? oi.getQuantity() : 0;
+                    int mult = oi.getPackMultiplier() != null && oi.getPackMultiplier() > 0 ? oi.getPackMultiplier() : 1;
+                    int restored = (oi.getQuantity() != null ? oi.getQuantity() : 0) * mult;
                     item.setStockQuantity(current + restored);
                     itemRepository.save(item);
                     stockMovementService.recordForStore(orderStoreId, item.getItemId(), item.getName(), "SALE_REVERSAL",
@@ -1052,12 +1068,126 @@ public class OrderServiceImpl implements OrderService {
         return OrderResponse.OrderItemResponse.builder()
                 .itemId(item.getItemId())
                 .name(item.getName())
+                .hsnCode(item.getHsnCode())
                 .price(item.getPrice())
                 .lineDiscountAmount(item.getLineDiscountAmount() != null ? item.getLineDiscountAmount() : 0.0)
                 .quantity(item.getQuantity())
                 .gstRate(item.getGstRate())
                 .taxAmount(item.getTaxAmount())
+                .unitLabel(item.getUnitLabel())
+                .packMultiplier(item.getPackMultiplier())
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getGstReport(LocalDate fromDate, LocalDate toDate) {
+        LocalDate start = fromDate != null ? fromDate : LocalDate.now().withDayOfMonth(1);
+        LocalDate end = toDate != null ? toDate : LocalDate.now();
+        if (end.isBefore(start)) {
+            throw new BusinessException("To date cannot be before From date");
+        }
+        String storeId = StoreContext.getStoreId();
+        Specification<OrderEntity> spec = OrderSpecification.searchForStore(
+                storeId, null, null, "COMPLETED", start, end);
+        List<OrderEntity> orders = orderEntityRepository.findAll(spec);
+
+        Map<Double, double[]> slabMap = new TreeMap<>();
+        Map<String, double[]> hsnMap = new TreeMap<>();
+        double totalTaxable = 0.0;
+        double totalCgst = 0.0;
+        double totalSgst = 0.0;
+        double totalTax = 0.0;
+        double totalGross = 0.0;
+
+        for (OrderEntity order : orders) {
+            double ordSubtotal = order.getSubtotal() != null ? order.getSubtotal() : 0.0;
+            double ordDiscount = order.getDiscountAmount() != null ? order.getDiscountAmount() : 0.0;
+            double netRatio = ordSubtotal > 0 ? Math.max(0.0, (ordSubtotal - ordDiscount) / ordSubtotal) : 1.0;
+
+            for (OrderItemEntity item : order.getItems()) {
+                int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+                double unitPrice = item.getPrice() != null ? item.getPrice() : 0.0;
+                double lineDisc = item.getLineDiscountAmount() != null ? item.getLineDiscountAmount() : 0.0;
+                double lineGross = Math.max(0.0, unitPrice * qty - lineDisc);
+                double taxable = roundTwo(lineGross * netRatio);
+                double rate = item.getGstRate() != null ? item.getGstRate() : 5.0;
+                double taxAmt = roundTwo(taxable * (rate / 100.0));
+                double cgst = roundTwo(taxAmt / 2.0);
+                double sgst = roundTwo(taxAmt - cgst);
+                double gross = roundTwo(taxable + taxAmt);
+
+                double[] s = slabMap.computeIfAbsent(rate, k -> new double[6]);
+                s[0] += taxable;
+                s[1] += cgst;
+                s[2] += sgst;
+                s[3] += taxAmt;
+                s[4] += gross;
+                s[5] += qty;
+
+                String hsn = (item.getHsnCode() != null && !item.getHsnCode().isBlank())
+                        ? item.getHsnCode().trim().toUpperCase()
+                        : "UNSPECIFIED";
+                String hsnKey = hsn + "|" + rate;
+                double[] h = hsnMap.computeIfAbsent(hsnKey, k -> new double[5]);
+                h[0] += qty;
+                h[1] += taxable;
+                h[2] += cgst;
+                h[3] += sgst;
+                h[4] += taxAmt;
+
+                totalTaxable += taxable;
+                totalCgst += cgst;
+                totalSgst += sgst;
+                totalTax += taxAmt;
+                totalGross += gross;
+            }
+        }
+
+        List<Map<String, Object>> slabSummary = new ArrayList<>();
+        for (Map.Entry<Double, double[]> e : slabMap.entrySet()) {
+            double[] v = e.getValue();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("gstRate", e.getKey());
+            row.put("taxableValue", roundTwo(v[0]));
+            row.put("cgst", roundTwo(v[1]));
+            row.put("sgst", roundTwo(v[2]));
+            row.put("totalTax", roundTwo(v[3]));
+            row.put("grossSales", roundTwo(v[4]));
+            row.put("itemUnits", (int) v[5]);
+            slabSummary.add(row);
+        }
+
+        List<Map<String, Object>> hsnSummary = new ArrayList<>();
+        for (Map.Entry<String, double[]> e : hsnMap.entrySet()) {
+            String[] parts = e.getKey().split("\\|", 2);
+            double[] v = e.getValue();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("hsnCode", parts[0]);
+            row.put("gstRate", Double.parseDouble(parts[1]));
+            row.put("quantity", (int) v[0]);
+            row.put("taxableValue", roundTwo(v[1]));
+            row.put("cgst", roundTwo(v[2]));
+            row.put("sgst", roundTwo(v[3]));
+            row.put("totalTax", roundTwo(v[4]));
+            hsnSummary.add(row);
+        }
+
+        Map<String, Object> totals = new LinkedHashMap<>();
+        totals.put("taxableValue", roundTwo(totalTaxable));
+        totals.put("cgst", roundTwo(totalCgst));
+        totals.put("sgst", roundTwo(totalSgst));
+        totals.put("totalTax", roundTwo(totalTax));
+        totals.put("grossSales", roundTwo(totalGross));
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("fromDate", start.toString());
+        report.put("toDate", end.toString());
+        report.put("completedOrders", orders.size());
+        report.put("slabSummary", slabSummary);
+        report.put("hsnSummary", hsnSummary);
+        report.put("totals", totals);
+        return report;
     }
 
     private boolean isCurrentActorAdmin() {

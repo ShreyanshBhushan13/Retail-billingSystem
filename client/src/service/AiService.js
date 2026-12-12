@@ -62,3 +62,9 @@ export const generatePurchasePlan = async (budget, leadTimeDays, language = "Eng
   });
 
 export const fetchCatalogAudit = async () => apiClient.get("/ai/admin/catalog-audit");
+
+export const fetchExpiryAdvisor = async (days = 30) =>
+  apiClient.get(`/ai/expiry-advisor?days=${days}`);
+
+export const fetchCartUpsell = async (itemIds = []) =>
+  apiClient.post("/ai/upsell", { itemIds });

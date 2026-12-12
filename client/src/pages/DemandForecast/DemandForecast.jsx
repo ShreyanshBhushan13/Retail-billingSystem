@@ -12,6 +12,7 @@ const DemandForecast = () => {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [recoveryFilter, setRecoveryFilter] = useState("recovery");
 
   const loadForecast = async (force = false) => {
     setLoading(true);
@@ -43,6 +44,12 @@ const DemandForecast = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiLang]);
 
+  const needsRecovery = (item) =>
+    Boolean(item.needsImmediateRecovery)
+    || Number(item.suggestedReorderQty) > 0
+    || Number(item.currentStock) <= Number(item.lowStockThreshold ?? 5)
+    || Number(item.daysUntilStockout) <= 7;
+
   const products = useMemo(() => forecast?.itemForecasts || [], [forecast]);
   const categories = useMemo(
     () => [...new Set(products.map((item) => item.categoryName).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
@@ -51,11 +58,14 @@ const DemandForecast = () => {
   const filteredProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     return products.filter((item) => {
+      if (recoveryFilter === "recovery" && !needsRecovery(item)) {
+        return false;
+      }
       const matchesQuery = !normalizedQuery
         || [item.name, item.sku, item.categoryName].some((value) => value?.toLocaleLowerCase().includes(normalizedQuery));
       return matchesQuery && (category === "all" || item.categoryName === category);
     });
-  }, [products, query, category]);
+  }, [products, query, category, recoveryFilter]);
 
   const expectedUnits = products.reduce((total, item) => total + (Number(item.predictedNext7Days) || 0), 0);
   const reorderCount = products.filter((item) => Number(item.suggestedReorderQty) > 0).length;
@@ -133,6 +143,11 @@ const DemandForecast = () => {
               <span className="visually-hidden">Search products</span>
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search product, SKU, or category" />
             </label>
+            <label className="visually-hidden" htmlFor="forecast-scope">Filter by stock status</label>
+            <select id="forecast-scope" className="form-select" value={recoveryFilter} onChange={(event) => setRecoveryFilter(event.target.value)}>
+              <option value="recovery">Immediate recovery needed</option>
+              <option value="all">All products</option>
+            </select>
             <label className="visually-hidden" htmlFor="forecast-category">Filter by category</label>
             <select id="forecast-category" className="form-select" value={category} onChange={(event) => setCategory(event.target.value)}>
               <option value="all">All categories</option>
@@ -149,6 +164,13 @@ const DemandForecast = () => {
                 <>
                   <div>No active products found in the database.</div>
                   {auth?.role === "ROLE_ADMIN" && <Link className="btn btn-outline-warning btn-sm mt-3" to="/items">Manage products</Link>}
+                </>
+              ) : recoveryFilter === "recovery" ? (
+                <>
+                  <div>All products in this view have healthy stock — no immediate recovery needed.</div>
+                  <button type="button" className="btn btn-outline-warning btn-sm mt-3" onClick={() => setRecoveryFilter("all")}>
+                    Show all products
+                  </button>
                 </>
               ) : "No products match this search."}
             </div>

@@ -98,6 +98,12 @@ public class ItemServiceImpl implements ItemService {
                     .price(request.getPrice())
                     .purchaseCost(request.getPurchaseCost())
                     .sku(sku)
+                    .hsnCode(normalizeHsn(request.getHsnCode()))
+                    .batchNumber(normalizeOptionalText(request.getBatchNumber(), 64))
+                    .expiryDate(request.getExpiryDate())
+                    .baseUnit(normalizeUnit(request.getBaseUnit(), "pcs"))
+                    .packUnit(normalizeOptionalText(request.getPackUnit(), 24))
+                    .unitsPerPack(request.getUnitsPerPack() != null && request.getUnitsPerPack() > 1 ? request.getUnitsPerPack() : 1)
                     .stockQuantity(request.getStockQuantity() != null ? request.getStockQuantity() : 20)
                     .lowStockThreshold(request.getLowStockThreshold() != null ? request.getLowStockThreshold() : 5)
                     .gstRate(request.getGstRate() != null ? request.getGstRate() : 5.0)
@@ -133,6 +139,12 @@ public class ItemServiceImpl implements ItemService {
         return appBaseUrl + "/uploads/" + safeStore + "/" + fileName;
     }
 
+    private String normalizeHsn(String hsnCode) {
+        if (hsnCode == null || hsnCode.isBlank()) return null;
+        String clean = hsnCode.trim().replaceAll("[^A-Za-z0-9]", "").toUpperCase();
+        return clean.length() > 16 ? clean.substring(0, 16) : (clean.isEmpty() ? null : clean);
+    }
+
     private String generateSku(String storeId) {
         String sku;
         do {
@@ -144,6 +156,18 @@ public class ItemServiceImpl implements ItemService {
     public ItemResponse convertToResponse(ItemEntity item) {
         int stock = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
         int threshold = item.getLowStockThreshold() != null ? item.getLowStockThreshold() : 5;
+        Long daysToExpiry = null;
+        String expiryStatus = null;
+        if (item.getExpiryDate() != null) {
+            daysToExpiry = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), item.getExpiryDate());
+            if (daysToExpiry < 0) {
+                expiryStatus = "EXPIRED";
+            } else if (daysToExpiry <= 30) {
+                expiryStatus = "EXPIRING_SOON";
+            } else {
+                expiryStatus = "OK";
+            }
+        }
         return ItemResponse.builder()
                 .itemId(item.getItemId())
                 .name(item.getName())
@@ -152,6 +176,14 @@ public class ItemServiceImpl implements ItemService {
                 .purchaseCost(item.getPurchaseCost())
                 .imgUrl(item.getImgUrl())
                 .sku(item.getSku())
+                .hsnCode(item.getHsnCode())
+                .batchNumber(item.getBatchNumber())
+                .expiryDate(item.getExpiryDate())
+                .daysToExpiry(daysToExpiry)
+                .expiryStatus(expiryStatus)
+                .baseUnit(item.getBaseUnit() != null && !item.getBaseUnit().isBlank() ? item.getBaseUnit() : "pcs")
+                .packUnit(item.getPackUnit())
+                .unitsPerPack(item.getUnitsPerPack() != null && item.getUnitsPerPack() > 1 ? item.getUnitsPerPack() : 1)
                 .stockQuantity(stock)
                 .lowStockThreshold(threshold)
                 .gstRate(item.getGstRate() != null ? item.getGstRate() : 5.0)
@@ -199,6 +231,24 @@ public class ItemServiceImpl implements ItemService {
         }
         if (request.getGstRate() != null && request.getGstRate() >= 0) {
             item.setGstRate(request.getGstRate());
+        }
+        if (request.getHsnCode() != null) {
+            item.setHsnCode(normalizeHsn(request.getHsnCode()));
+        }
+        if (request.getBatchNumber() != null) {
+            item.setBatchNumber(normalizeOptionalText(request.getBatchNumber(), 64));
+        }
+        if (request.getExpiryDate() != null) {
+            item.setExpiryDate(request.getExpiryDate());
+        }
+        if (request.getBaseUnit() != null) {
+            item.setBaseUnit(normalizeUnit(request.getBaseUnit(), "pcs"));
+        }
+        if (request.getPackUnit() != null) {
+            item.setPackUnit(normalizeOptionalText(request.getPackUnit(), 24));
+        }
+        if (request.getUnitsPerPack() != null) {
+            item.setUnitsPerPack(request.getUnitsPerPack() > 1 ? request.getUnitsPerPack() : 1);
         }
         if (request.getCategoryId() != null && !request.getCategoryId().isBlank()) {
             CategoryEntity cat = categoryRepository.findByCategoryIdAndStoreId(request.getCategoryId(), storeId)
@@ -498,5 +548,31 @@ public class ItemServiceImpl implements ItemService {
                 .skippedCount(skipped)
                 .errors(errors)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ItemResponse> fetchExpiringItems(int days) {
+        int horizon = Math.max(0, Math.min(days, 365));
+        java.time.LocalDate cutoff = java.time.LocalDate.now().plusDays(horizon);
+        String storeId = StoreContext.getStoreId();
+        return itemRepository.findActiveItemsByStoreId(storeId).stream()
+                .filter(item -> item.getExpiryDate() != null && !item.getExpiryDate().isAfter(cutoff))
+                .sorted(java.util.Comparator.comparing(ItemEntity::getExpiryDate))
+                .map(this::convertToResponse)
+                .toList();
+    }
+
+    private String normalizeOptionalText(String raw, int maxLen) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
+    }
+
+    private String normalizeUnit(String raw, String fallback) {
+        String val = normalizeOptionalText(raw, 24);
+        return val != null ? val : fallback;
     }
 }

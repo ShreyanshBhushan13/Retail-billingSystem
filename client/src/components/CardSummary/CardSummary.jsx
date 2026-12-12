@@ -27,7 +27,16 @@ const CardSummary = ({
   setRedeemPoints,
   setLoyaltyCustomer,
 }) => {
-  const { CardItems, clearCart, refreshCatalog, parkCurrentBill, storeSettings } = useContext(AppContext);
+  const {
+    CardItems,
+    clearCart,
+    refreshCatalog,
+    parkCurrentBill,
+    storeSettings,
+    isOnline,
+    queueOfflineOrder,
+    currentUser,
+  } = useContext(AppContext);
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderDetails, setOrderDetails] = useState(null);
   const [showPopup, setShowPopup] = useState(false);
@@ -239,6 +248,7 @@ const CardSummary = ({
         name: item.name,
         price: item.price,
         quantity: item.quantity,
+        soldInPack: Boolean(item.soldInPack),
         ...(item.customUnitPrice !== undefined ? { customUnitPrice: item.customUnitPrice } : {}),
         ...(Number(item.lineDiscountAmount) > 0 ? { lineDiscountAmount: Number(item.lineDiscountAmount) } : {}),
       })),
@@ -253,6 +263,58 @@ const CardSummary = ({
       upiAmount: paymentMode === "split" ? splitUpi : undefined,
       cashTendered: cashTendered !== "" ? Number(cashTendered) : undefined,
     };
+
+    const buildOfflinePreview = () => ({
+      orderId: `OFF-${Date.now().toString().slice(-6)}`,
+      offlineQueued: true,
+      customerName: customerName || "Walk-in Customer",
+      phoneNumber: mobileNumber || "",
+      cashierName: currentUser?.name || "Cashier",
+      createdAt: new Date().toISOString(),
+      paymentMethod: paymentMode.toUpperCase(),
+      subtotal,
+      discountAmount: totalDiscount,
+      tax,
+      roundOffAmount,
+      grandTotal,
+      loyaltyPointsEarned: estimatedLoyaltyPoints,
+      paymentDetails: {
+        status: "COMPLETED",
+        cashAmount: paymentMode === "split" ? splitCash : paymentMode === "cash" ? grandTotal : 0,
+        upiAmount: paymentMode === "split" ? splitUpi : paymentMode === "upi" ? grandTotal : 0,
+        cashTendered: cashTendered !== "" ? Number(cashTendered) : grandTotal,
+        changeReturned: changeToReturn,
+      },
+      items: CardItems.map((item) => {
+        const hasPack = Boolean(item.packUnit && Number(item.unitsPerPack) > 1);
+        const mult = item.soldInPack && hasPack ? Number(item.unitsPerPack) : 1;
+        return {
+          itemId: item.itemId,
+          name: item.name,
+          hsnCode: item.hsnCode,
+          price: item.price,
+          quantity: item.quantity,
+          gstRate: item.gstRate ?? 5,
+          lineDiscountAmount: Number(item.lineDiscountAmount) || 0,
+          unitLabel: item.soldInPack && hasPack ? item.packUnit : (item.baseUnit || "pcs"),
+          packMultiplier: mult,
+        };
+      }),
+    });
+
+    if (!isOnline) {
+      try {
+        const preview = buildOfflinePreview();
+        await queueOfflineOrder(orderData, preview);
+        toast.success("Saved offline — will auto-sync when internet returns");
+        setOrderDetails(preview);
+        setShowPopup(true);
+        clearAll();
+      } catch {
+        toast.error("Could not queue offline bill");
+      }
+      return;
+    }
 
     setIsProcessing(true);
     let savedData = null;
@@ -284,6 +346,19 @@ const CardSummary = ({
       }
     } catch (error) {
       console.error(error);
+      if (!error.response) {
+        try {
+          const preview = buildOfflinePreview();
+          await queueOfflineOrder(orderData, preview);
+          toast.success("Network unreachable — bill queued offline for auto-sync");
+          setOrderDetails(preview);
+          setShowPopup(true);
+          clearAll();
+          return;
+        } catch {
+          // fall through to error toast
+        }
+      }
       if (savedData?.orderId) {
         await deleteOrderOnFailure(savedData.orderId);
       }

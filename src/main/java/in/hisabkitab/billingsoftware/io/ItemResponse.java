@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 
 @Data
 @AllArgsConstructor
@@ -22,6 +23,14 @@ public class ItemResponse {
     private String categoryName;
     private String imgUrl;
     private String sku;
+    private String hsnCode;
+    private String batchNumber;
+    private LocalDate expiryDate;
+    private Long daysToExpiry;
+    private String expiryStatus;
+    private String baseUnit;
+    private String packUnit;
+    private Integer unitsPerPack;
     private Integer stockQuantity;
     private Integer lowStockThreshold;
     private Double gstRate;

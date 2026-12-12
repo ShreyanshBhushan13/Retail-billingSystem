@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import in.hisabkitab.billingsoftware.service.AiCopilotService;
 import in.hisabkitab.billingsoftware.service.AiOperationsService;
+import in.hisabkitab.billingsoftware.service.AiRetailAdvisorService;
 import in.hisabkitab.billingsoftware.service.ForecastService;
 import in.hisabkitab.billingsoftware.service.GeminiService;
 import in.hisabkitab.billingsoftware.io.InvoiceReceiveRequest;
@@ -29,6 +30,7 @@ public class AiController {
     private final GeminiService geminiService;
     private final ForecastService forecastService;
     private final AiOperationsService aiOperationsService;
+    private final AiRetailAdvisorService aiRetailAdvisorService;
     private final ObjectMapper objectMapper;
 
     @GetMapping("/status")
@@ -180,5 +182,20 @@ public class AiController {
     @GetMapping("/admin/catalog-audit")
     public Map<String, Object> catalogAudit() {
         return aiOperationsService.auditCatalog();
+    }
+
+    @GetMapping("/expiry-advisor")
+    public Map<String, Object> expiryAdvisor(@RequestParam(defaultValue = "30") int days) {
+        return aiRetailAdvisorService.getExpiryMarkdownAdvice(days);
+    }
+
+    @SuppressWarnings("unchecked")
+    @PostMapping("/upsell")
+    public Map<String, Object> cartUpsell(@RequestBody(required = false) Map<String, Object> body) {
+        Object rawIds = body != null ? body.get("itemIds") : null;
+        java.util.List<String> itemIds = rawIds instanceof java.util.List<?> list
+                ? list.stream().map(String::valueOf).toList()
+                : java.util.List.of();
+        return aiRetailAdvisorService.suggestCartUpsell(itemIds);
     }
 }

@@ -53,7 +53,7 @@ class RouteErrorBoundary extends Component {
 const LoginRoute = ({ element }) => {
   const { auth } = useContext(AppContext);
   if (auth.token) {
-    return <Navigate to={auth.role === "ROLE_ADMIN" ? "/users" : "/dashboard"} replace />;
+    return <Navigate to="/dashboard" replace />;
   }
   return element;
 };
@@ -81,7 +81,13 @@ const App = () => {
   return (
     <div>
       {!['/login', '/signup'].includes(location.pathname) && <Menubar />}
-      <Toaster position="top-right" />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          duration: 1800,
+          error: { duration: 2800 },
+        }}
+      />
       <RouteErrorBoundary>
       <Suspense fallback={<div className="p-4 text-light" role="status">Loading page...</div>}>
       <Routes>

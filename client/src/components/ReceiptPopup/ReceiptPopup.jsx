@@ -59,7 +59,7 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
               </div>
               <div className="receipt-top-right">
                 <span className={`receipt-type-pill ${isRefunded ? "is-refunded" : ""}`}>
-                  {isRefunded ? "REFUND RECEIPT" : "TAX INVOICE"}
+                  {isRefunded ? "REFUND RECEIPT" : orderDetails.offlineQueued ? "OFFLINE QUEUED" : "TAX INVOICE"}
                 </span>
                 <button
                   type="button"
@@ -143,10 +143,13 @@ const ReceiptPopup = ({ orderDetails, onClose, onPrint }) => {
                       <small>
                         {formatInrExact(unitPrice)} each
                         {Number(item.gstRate) > 0 ? ` • ${item.gstRate}% GST` : ""}
+                        {item.hsnCode ? ` • HSN ${item.hsnCode}` : ""}
                         {lineDiscount > 0 ? ` • -${formatInrExact(lineDiscount)} off` : ""}
                       </small>
                     </div>
-                    <span className="receipt-item-qty">×{quantity}</span>
+                    <span className="receipt-item-qty">
+                      ×{quantity}{item.unitLabel ? ` ${item.unitLabel}` : ""}
+                    </span>
                     <span className="receipt-item-total">{formatInrExact(lineTotal)}</span>
                   </div>
                 );

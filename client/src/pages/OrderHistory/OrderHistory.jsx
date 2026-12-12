@@ -1,9 +1,10 @@
 import { useContext, useEffect, useState } from "react";
 import "./OrderHistory.css";
 import { AppContext } from "../../context/AppContext";
-import { latestOrder, refundOrder, summarizeOrders } from "../../service/OrderService";
+import { fetchGstReport, latestOrder, refundOrder, summarizeOrders } from "../../service/OrderService";
 import { fetchCustomerLedger } from "../../service/CustomerService";
 import ReceiptPopup from "../../components/ReceiptPopup/ReceiptPopup";
+import ShiftDrawerModal from "../../components/ShiftDrawerModal/ShiftDrawerModal";
 import { formatInrExact } from "../../util/formatCurrency";
 import toast from "react-hot-toast";
 
@@ -44,6 +45,55 @@ const OrderHistory = () => {
   const [refundError, setRefundError] = useState("");
   const [customerLedger, setCustomerLedger] = useState(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [gstModalOpen, setGstModalOpen] = useState(false);
+  const [gstMonth, setGstMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [gstReport, setGstReport] = useState(null);
+  const [gstLoading, setGstLoading] = useState(false);
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
+
+  const loadGstReport = async (targetMonth = gstMonth) => {
+    setGstLoading(true);
+    try {
+      const res = await fetchGstReport({ month: targetMonth });
+      setGstReport(res.data);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not load GST report");
+    } finally {
+      setGstLoading(false);
+    }
+  };
+
+  const openGstModal = () => {
+    setGstModalOpen(true);
+    loadGstReport(gstMonth);
+  };
+
+  const downloadGstCsv = () => {
+    if (!gstReport) return;
+    const lines = [
+      "GST Slab Report (GSTR-1)",
+      `Period,${gstReport.fromDate} to ${gstReport.toDate}`,
+      `Completed Orders,${gstReport.completedOrders}`,
+      "",
+      "GST Rate %,Units,Taxable Value,CGST,SGST,Total Tax,Gross Sales",
+      ...(gstReport.slabSummary || []).map((s) =>
+        [s.gstRate, s.itemUnits, s.taxableValue, s.cgst, s.sgst, s.totalTax, s.grossSales].join(",")
+      ),
+      "",
+      "HSN Summary",
+      "HSN Code,GST Rate %,Quantity,Taxable Value,CGST,SGST,Total Tax",
+      ...(gstReport.hsnSummary || []).map((h) =>
+        [h.hsnCode, h.gstRate, h.quantity, h.taxableValue, h.cgst, h.sgst, h.totalTax].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `gstr1_summary_${gstMonth}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const openCustomerLedger = async (order) => {
     const phone = (order?.phoneNumber || "").trim();
@@ -241,7 +291,19 @@ const OrderHistory = () => {
     <div className="orders-history-container">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <h2 className="mb-0 text-light">All Orders</h2>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          <button
+            className="btn btn-outline-warning btn-sm"
+            onClick={() => setShiftModalOpen(true)}
+          >
+            <i className="bi bi-cash-coin me-1"></i>Shift Z-Reports
+          </button>
+          <button
+            className="btn btn-outline-info btn-sm"
+            onClick={openGstModal}
+          >
+            <i className="bi bi-file-earmark-spreadsheet me-1"></i>GSTR-1 Report
+          </button>
           <button
             className="btn btn-outline-success btn-sm"
             onClick={handleExportCsv}
@@ -838,6 +900,166 @@ const OrderHistory = () => {
           </section>
         </div>
       )}
+
+      {gstModalOpen && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.75)", zIndex: 1065 }}
+          onClick={() => setGstModalOpen(false)}
+        >
+          <section
+            className="card bg-dark text-light border border-info rounded-4 shadow-lg w-100"
+            style={{ maxWidth: "740px", maxHeight: "88vh" }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-body p-4 d-flex flex-column" style={{ maxHeight: "88vh" }}>
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 className="mb-0 text-info fw-bold">
+                  <i className="bi bi-file-earmark-spreadsheet me-2"></i>GSTR-1 Tax Slab & HSN Summary
+                </h5>
+                <div className="d-flex align-items-center gap-2">
+                  <input
+                    type="month"
+                    className="form-control form-control-sm bg-dark text-light border-secondary"
+                    value={gstMonth}
+                    onChange={(e) => {
+                      setGstMonth(e.target.value);
+                      loadGstReport(e.target.value);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline-success btn-sm text-nowrap"
+                    onClick={downloadGstCsv}
+                    disabled={!gstReport || gstLoading}
+                  >
+                    <i className="bi bi-download me-1"></i>CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-close btn-close-white"
+                    aria-label="Close"
+                    onClick={() => setGstModalOpen(false)}
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-y-auto flex-grow-1 pe-1">
+                {gstLoading ? (
+                  <div className="text-center py-4 text-secondary">Calculating GST slabs...</div>
+                ) : !gstReport ? null : (
+                  <>
+                    <div className="row g-2 mb-3">
+                      <div className="col-6 col-md-3">
+                        <div className="p-2 rounded-3 bg-secondary bg-opacity-10 border border-secondary">
+                          <div className="text-secondary" style={{ fontSize: "0.72rem" }}>Completed Bills</div>
+                          <div className="fw-bold text-light">{gstReport.completedOrders}</div>
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-3">
+                        <div className="p-2 rounded-3 bg-secondary bg-opacity-10 border border-secondary">
+                          <div className="text-secondary" style={{ fontSize: "0.72rem" }}>Taxable Value</div>
+                          <div className="fw-bold text-light">{formatInrExact(gstReport.totals?.taxableValue)}</div>
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-3">
+                        <div className="p-2 rounded-3 bg-secondary bg-opacity-10 border border-secondary">
+                          <div className="text-secondary" style={{ fontSize: "0.72rem" }}>CGST + SGST</div>
+                          <div className="fw-bold text-info">
+                            {formatInrExact(gstReport.totals?.cgst)} + {formatInrExact(gstReport.totals?.sgst)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-3">
+                        <div className="p-2 rounded-3 bg-warning bg-opacity-10 border border-warning">
+                          <div className="text-warning" style={{ fontSize: "0.72rem" }}>Gross Sales</div>
+                          <div className="fw-bold text-warning">{formatInrExact(gstReport.totals?.grossSales)}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <h6 className="text-warning small fw-bold mb-2">Tax Slab Breakdown</h6>
+                    <div className="table-responsive mb-3">
+                      <table className="table table-dark table-sm align-middle mb-0">
+                        <thead>
+                          <tr>
+                            <th>GST %</th>
+                            <th>Units</th>
+                            <th>Taxable</th>
+                            <th>CGST</th>
+                            <th>SGST</th>
+                            <th>Total Tax</th>
+                            <th>Gross</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(gstReport.slabSummary || []).length === 0 ? (
+                            <tr><td colSpan="7" className="text-center text-secondary py-3">No completed bills in this month.</td></tr>
+                          ) : (
+                            gstReport.slabSummary.map((row) => (
+                              <tr key={row.gstRate}>
+                                <td>{row.gstRate}%</td>
+                                <td>{row.itemUnits}</td>
+                                <td>{formatInrExact(row.taxableValue)}</td>
+                                <td>{formatInrExact(row.cgst)}</td>
+                                <td>{formatInrExact(row.sgst)}</td>
+                                <td>{formatInrExact(row.totalTax)}</td>
+                                <td className="fw-semibold text-warning">{formatInrExact(row.grossSales)}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <h6 className="text-info small fw-bold mb-2">HSN Summary</h6>
+                    <div className="table-responsive">
+                      <table className="table table-dark table-sm align-middle mb-0">
+                        <thead>
+                          <tr>
+                            <th>HSN / SAC</th>
+                            <th>GST %</th>
+                            <th>Qty</th>
+                            <th>Taxable</th>
+                            <th>CGST</th>
+                            <th>SGST</th>
+                            <th>Total Tax</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(gstReport.hsnSummary || []).length === 0 ? (
+                            <tr><td colSpan="7" className="text-center text-secondary py-3">No HSN rows for this period.</td></tr>
+                          ) : (
+                            gstReport.hsnSummary.map((row, idx) => (
+                              <tr key={`${row.hsnCode}-${row.gstRate}-${idx}`}>
+                                <td>{row.hsnCode}</td>
+                                <td>{row.gstRate}%</td>
+                                <td>{row.quantity}</td>
+                                <td>{formatInrExact(row.taxableValue)}</td>
+                                <td>{formatInrExact(row.cgst)}</td>
+                                <td>{formatInrExact(row.sgst)}</td>
+                                <td>{formatInrExact(row.totalTax)}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <ShiftDrawerModal
+        open={shiftModalOpen}
+        initialTab="history"
+        onClose={() => setShiftModalOpen(false)}
+      />
     </div>
   );
 };

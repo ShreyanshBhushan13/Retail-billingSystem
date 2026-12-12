@@ -40,6 +40,14 @@ export const refundOrder = async (orderId, reason) => {
   return await apiClient.post(`/orders/${orderId}/refund`, { reason });
 };
 
+export const fetchGstReport = async ({ month, fromDate, toDate } = {}) => {
+  const params = {};
+  if (month) params.month = month;
+  if (fromDate) params.fromDate = fromDate;
+  if (toDate) params.toDate = toDate;
+  return await apiClient.get("/orders/gst-report", { params });
+};
+
 export const summarizeOrders = async (language = "English", filters = {}) => {
   const payload = { language };
   if (filters.searchValue && filters.searchValue.trim()) {

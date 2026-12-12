@@ -7,7 +7,9 @@ import CustomerForm from "../../components/CustomerForm/CustomerForm";
 import CardItems from "../../components/CardItems/CardItems";
 import CardSummary from "../../components/CardSummary/CardSummary";
 import { findItemBySku } from "../../service/ItemService";
-import { parseVoiceCart } from "../../service/AiService";
+import { fetchCartUpsell, parseVoiceCart } from "../../service/AiService";
+import { fetchCurrentShift } from "../../service/ShiftService";
+import ShiftDrawerModal from "../../components/ShiftDrawerModal/ShiftDrawerModal";
 import toast from "react-hot-toast";
 
 const normalizeCatalogPhrase = (value) => String(value || "")
@@ -66,8 +68,22 @@ const matchVoiceTranscriptLocally = (catalog, transcript) => {
 };
 
 const Explore = () => {
-  const { categories, itemsData, addToCart, addItemsToCart, parkedBills, resumeParkedBill, discardParkedBill, t, languageMeta } =
-    useContext(AppContext);
+  const {
+    categories,
+    itemsData,
+    CardItems: cartItems = [],
+    addToCart,
+    addItemsToCart,
+    parkedBills,
+    resumeParkedBill,
+    discardParkedBill,
+    isOnline,
+    pendingOfflineOrders,
+    syncingOffline,
+    syncOfflineOrders,
+    t,
+    languageMeta,
+  } = useContext(AppContext);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [searchText, setSearchText] = useState("");
   const [categoryHeight, setCategoryHeight] = useState(215);
@@ -257,6 +273,29 @@ const Explore = () => {
     }
   };
 
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const [activeShift, setActiveShift] = useState(null);
+  const [upsellSuggestions, setUpsellSuggestions] = useState([]);
+
+  useEffect(() => {
+    fetchCurrentShift().then((res) => setActiveShift(res.data || null)).catch(() => {});
+  }, []);
+
+  const cartIdsKey = cartItems.map((c) => c.itemId).join(",");
+  useEffect(() => {
+    if (!cartIdsKey || !isOnline) {
+      setUpsellSuggestions([]);
+      return undefined;
+    }
+    const ids = cartIdsKey.split(",").filter(Boolean);
+    const timer = setTimeout(() => {
+      fetchCartUpsell(ids)
+        .then((res) => setUpsellSuggestions(res.data?.suggestions || []))
+        .catch(() => setUpsellSuggestions([]));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [cartIdsKey, isOnline]);
+
   return (
     <div className="explore-container text-light">
       <div className="left-column" ref={leftColRef}>
@@ -305,6 +344,31 @@ const Explore = () => {
                   <i className={`bi ${voiceListening ? "bi-stop-circle-fill" : "bi-mic"} me-1`}></i>
                   {voiceListening ? "Stop" : voiceLoading ? "Checking" : "Voice"}
                 </button>
+                <button
+                  type="button"
+                  className={`btn ${activeShift ? "btn-outline-success" : "btn-outline-warning"}`}
+                  onClick={() => setShiftModalOpen(true)}
+                  title={activeShift ? `Shift ${activeShift.shiftId} open` : "Open or close cash drawer shift"}
+                >
+                  <i className="bi bi-cash-coin me-1"></i>
+                  {activeShift ? "Shift Open" : "Cash Drawer"}
+                </button>
+                {(!isOnline || pendingOfflineOrders.length > 0) && (
+                  <button
+                    type="button"
+                    className={`btn ${isOnline ? "btn-outline-info" : "btn-outline-danger"}`}
+                    onClick={() => (isOnline ? syncOfflineOrders() : toast("Offline mode active — bills will queue locally"))}
+                    disabled={syncingOffline}
+                    title={isOnline ? "Sync queued offline bills to server" : "Offline mode active"}
+                  >
+                    <i className={`bi ${isOnline ? "bi-cloud-arrow-up" : "bi-wifi-off"} me-1`}></i>
+                    {syncingOffline
+                      ? "Syncing..."
+                      : isOnline
+                      ? `Sync (${pendingOfflineOrders.length})`
+                      : `Offline (${pendingOfflineOrders.length})`}
+                  </button>
+                )}
               </div>
               <span id="catalog-search-help" className="visually-hidden">
                 Type to filter the catalog. Press Enter to add an exact item name or barcode/SKU match to the cart.
@@ -457,6 +521,33 @@ const Explore = () => {
           <CardItems />
         </div>
 
+        {upsellSuggestions.length > 0 && (
+          <div className="px-2 py-1 bg-dark border-top border-secondary">
+            <div className="d-flex align-items-center justify-content-between mb-1">
+              <span className="text-info fw-semibold" style={{ fontSize: "0.72rem" }}>
+                <i className="bi bi-stars me-1"></i>AI Smart Cart Upsell
+              </span>
+            </div>
+            <div className="d-flex flex-wrap gap-1">
+              {upsellSuggestions.map((sug) => (
+                <button
+                  key={sug.itemId}
+                  type="button"
+                  className="btn btn-outline-info btn-sm py-0 px-2"
+                  style={{ fontSize: "0.72rem" }}
+                  onClick={() => {
+                    const full = itemsData.find((i) => i.itemId === sug.itemId) || sug;
+                    addToCart(full);
+                  }}
+                  title={sug.reason}
+                >
+                  + {sug.name} (₹{Number(sug.price).toFixed(0)})
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <hr className="my-2 text-light" />
 
         <div className="cart-summary-container">
@@ -471,6 +562,11 @@ const Explore = () => {
           />
         </div>
       </div>
+      <ShiftDrawerModal
+        open={shiftModalOpen}
+        onClose={() => setShiftModalOpen(false)}
+        onShiftChange={setActiveShift}
+      />
     </div>
   );
 };
