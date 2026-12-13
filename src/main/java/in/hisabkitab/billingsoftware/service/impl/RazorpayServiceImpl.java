@@ -4,6 +4,7 @@ import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import com.razorpay.RazorpayException;
 import in.hisabkitab.billingsoftware.entity.StoreSettingsEntity;
+import in.hisabkitab.billingsoftware.exception.BusinessException;
 import in.hisabkitab.billingsoftware.io.RazorpayOrderResponse;
 import in.hisabkitab.billingsoftware.service.RazorpayService;
 import in.hisabkitab.billingsoftware.service.StoreSettingsService;
@@ -13,8 +14,6 @@ import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -41,18 +40,7 @@ public class RazorpayServiceImpl implements RazorpayService {
 
         if (razorpayKeyId == null || razorpayKeyId.isBlank()
                 || razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
-            return RazorpayOrderResponse.builder()
-                    .id("order_demo_" + UUID.randomUUID().toString().substring(0, 10))
-                    .entity("order")
-                    .amount(amountInPaise)
-                    .currency(safeCurrency)
-                    .status("created")
-                    .created_at(new Date())
-                    .receipt("demo_rcpt_" + System.currentTimeMillis())
-                    .demoMode(true)
-                    .merchantVpa(vpa)
-                    .merchantName(shopName)
-                    .build();
+            throw new BusinessException("Razorpay credentials are not configured for this environment");
         }
 
         RazorpayClient razorpayClient = new RazorpayClient(razorpayKeyId, razorpayKeySecret);
@@ -75,7 +63,6 @@ public class RazorpayServiceImpl implements RazorpayService {
                 .status(order.get("status"))
                 .created_at(order.get("created_at"))
                 .receipt(order.get("receipt"))
-                .demoMode(false)
                 .keyId(razorpayKeyId)
                 .merchantVpa(vpa)
                 .merchantName(shopName)

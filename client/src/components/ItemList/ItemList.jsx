@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
-import { aiAutofillItem, deleteItem, fetchArchivedItems, generateMissingItemImages, permanentlyDeleteItem, restoreItem, updateItem, updateItemStock } from "../../service/ItemService";
+import { aiAutofillItem, deleteItem, fetchArchivedItems, fetchInventoryLots, generateMissingItemImages, permanentlyDeleteItem, restoreItem, updateItem, updateItemStock } from "../../service/ItemService";
 import { fetchExpiryAdvisor } from "../../service/AiService";
 import { assets } from "../../assets/assets";
 import { QRCodeSVG } from "qrcode.react";
@@ -58,6 +58,24 @@ const ItemList = () => {
   const [showArchived, setShowArchived] = useState(false);
   const [archivedItems, setArchivedItems] = useState([]);
   const [restoring, setRestoring] = useState(false);
+  const [lotItem, setLotItem] = useState(null);
+  const [lots, setLots] = useState([]);
+  const [lotsLoading, setLotsLoading] = useState(false);
+
+  const openLots = async (item) => {
+    setLotItem(item);
+    setLots([]);
+    setLotsLoading(true);
+    try {
+      const response = await fetchInventoryLots(item.itemId);
+      setLots(response.data || []);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not load inventory lots");
+      setLotItem(null);
+    } finally {
+      setLotsLoading(false);
+    }
+  };
 
   const filteredItems = (showArchived ? archivedItems : itemsData).filter((item) => {
     const q = searchTerm.toLowerCase();
@@ -425,6 +443,13 @@ const ItemList = () => {
                     </>
                   ) : <>
                   <button
+                    className="btn btn-outline-light btn-sm"
+                    onClick={() => openLots(item)}
+                    title={`View batch and expiry lots for ${item.name}`}
+                  >
+                    Lots
+                  </button>
+                  <button
                     className="btn btn-outline-info btn-sm"
                     onClick={() => handleQuickRestock(item.itemId, (item.stockQuantity ?? 0) + 10)}
                     title="Quick restock +10"
@@ -553,6 +578,23 @@ const ItemList = () => {
                   Close
                 </button>
               </div>
+            </div>
+          </section>
+        </div>
+      )}
+      {lotItem && (
+        <div className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3" style={{ backgroundColor: "rgba(0,0,0,.72)", zIndex: 1070 }} onClick={() => setLotItem(null)}>
+          <section className="card bg-dark text-light border border-secondary rounded-4 shadow-lg w-100" style={{ maxWidth: 560 }} role="dialog" aria-modal="true" aria-labelledby="inventory-lots-title" onClick={(event) => event.stopPropagation()}>
+            <div className="card-body p-4">
+              <div className="d-flex justify-content-between align-items-start gap-3 mb-3">
+                <div><h2 id="inventory-lots-title" className="h5 mb-1">Stock lots</h2><p className="small text-secondary mb-0">{lotItem.name} · FEFO sells the earliest unexpired lot first.</p></div>
+                <button type="button" className="btn-close btn-close-white" aria-label="Close lots" onClick={() => setLotItem(null)} />
+              </div>
+              {lotsLoading ? <p className="small text-secondary mb-0">Loading lots…</p> : lots.length ? (
+                <div className="table-responsive"><table className="table table-dark table-sm align-middle mb-0"><thead><tr><th>Batch</th><th>Expiry</th><th>Remaining</th><th>Received</th></tr></thead><tbody>
+                  {lots.map((lot) => <tr key={lot.id}><td>{lot.batchNumber || "Unlabelled"}</td><td>{lot.expiryDate || "No expiry"}</td><td>{lot.quantity} {lotItem.baseUnit || "pcs"}</td><td>{lot.receivedAt ? new Date(lot.receivedAt).toLocaleDateString() : "—"}</td></tr>)}
+                </tbody></table></div>
+              ) : <p className="small text-secondary mb-0">No lot records were found for this product.</p>}
             </div>
           </section>
         </div>

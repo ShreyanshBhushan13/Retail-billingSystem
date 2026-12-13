@@ -15,6 +15,8 @@ import java.util.Optional;
 
 public interface OrderEntityRepository extends JpaRepository<OrderEntity, Long>, JpaSpecificationExecutor<OrderEntity> {
 
+    Optional<OrderEntity> findByStoreIdAndClientOrderRef(String storeId, String clientOrderRef);
+
     @Query("""
             SELECT DISTINCT o FROM OrderEntity o
             JOIN o.items i

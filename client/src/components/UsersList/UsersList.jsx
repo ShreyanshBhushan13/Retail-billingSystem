@@ -128,9 +128,10 @@ const UsersList = ({ users, setUsers }) => {
     setSendingCashierOtp(true);
     setCashierOtpCooldown(OTP_RESEND_COOLDOWN_SECONDS);
     try {
-      await requestCashierEmailVerification(normalizedEmail);
+      const response = await requestCashierEmailVerification(normalizedEmail);
       setCashierEmailOtpSent(true);
       setCashierVerificationCode("");
+      toast.success(response.data?.message || "Enter the verification code received at this Gmail address to continue.");
     } catch (error) {
       const message = error.response?.data?.message || "";
       if (/wait 30 seconds/i.test(message)) setCashierEmailOtpSent(true);

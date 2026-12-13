@@ -49,6 +49,17 @@ Test-NetConnection generativelanguage.googleapis.com -Port 443
 
 ## Running Locally
 
+### Start the Backend and Frontend Together
+From the workspace root (the folder containing `package.json` and `dev.mjs`), run:
+```powershell
+npm run dev
+```
+This starts the frontend on `http://localhost:5174/` and the backend in the same terminal. If MySQL is running on port 3306 (or `SPRING_DATASOURCE_URL` is set), the launcher uses MySQL; otherwise it uses persistent H2, which has separate accounts and data. Keep the terminal open while using the app.
+To switch databases, stop the current backend with `Ctrl+C`, start or configure MySQL, then run `npm run dev` again.
+For local email signup without SMTP, the H2 development profile prints the one-time verification code in this terminal. This fallback is disabled outside the development profile; configure SMTP to deliver codes by email.
+Successful password sign-ins, Google sign-ins, and account sign-ups queue an account activity email to the account's registered email address. For local delivery, create or edit `Retail-billingSystem-main/.env` and add only the SMTP settings shown in `.env.example` (or fill every placeholder before copying the full sample, since it also contains database settings). Then restart the backend. The launcher loads that file for the backend; existing shell environment variables take precedence. Email alerts are best effort and do not block authentication or registration.
+For Google sign-in, the OAuth Web client must authorize both local origins `http://localhost:5174` and `http://127.0.0.1:5174`, and its client ID must match in the frontend and backend.
+
 ### Option 1: Full App (MySQL + Vite) from Workspace Root
 Install frontend dependencies once:
 ```powershell
@@ -62,6 +73,8 @@ cd Retail-billingSystem-main
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql-dev,local"
 ```
 
+Start your local MySQL service first. Check that `Test-NetConnection localhost -Port 3306` returns `TcpTestSucceeded: True`.
+
 Start the React frontend (`http://127.0.0.1:5174/`):
 ```powershell
 cd Retail-billingSystem-main/client
@@ -71,12 +84,14 @@ npm run dev -- --host 127.0.0.1
 ### Option 2: Zero-Setup Development Mode (Persistent H2)
 ```powershell
 cd Retail-billingSystem-main
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,local"
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local,dev"
 ```
+
+Keep `dev` last so its H2 datasource settings take precedence over any MySQL settings in `application-local.properties`.
 
 ### Environment & Database Notes
 - Configure `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, and `JWT_SECRET_KEY` (at least 32 characters) for MySQL/production runs (see `.env.example`).
-- MySQL schemas are managed with Flyway migrations (`V2` through `V7` in `src/main/resources/db/migration`).
+- MySQL schemas are managed with Flyway migrations (`V2` through `V12` in `src/main/resources/db/migration`).
 - Import `postman_collection.json` for API testing across auth, stores, catalog, orders, and AI endpoints.
 
 ---
@@ -102,6 +117,6 @@ npm run build
 copy .env.example .env
 # Fill in GEMINI_API_KEY and required secrets inside .env
 # For Google admin sign-in, set GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID to the same Web client ID.
-# For cashier email OTPs, set SMTP_USERNAME/SMTP_FROM to your Gmail and SMTP_PASSWORD to a Google App Password.
+# For signup/sign-in alerts and email OTPs, set SMTP_USERNAME/SMTP_FROM to your sender and SMTP_PASSWORD to its SMTP password (for Gmail, use a Google App Password).
 docker compose up --build
 ```

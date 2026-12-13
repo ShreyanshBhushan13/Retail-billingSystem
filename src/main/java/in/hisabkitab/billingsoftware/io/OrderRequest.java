@@ -15,6 +15,7 @@ public class OrderRequest {
     private String customerName;
     private String phoneNumber;
     private String customerEmail;
+    private String clientOrderRef;
     private List<OrderItemRequest> cartItems;
     private Double subtotal;
     private Double tax;

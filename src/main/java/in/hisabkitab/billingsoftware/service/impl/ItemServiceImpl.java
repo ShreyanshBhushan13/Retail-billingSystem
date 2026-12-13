@@ -14,6 +14,7 @@ import in.hisabkitab.billingsoftware.repository.ItemRepository;
 import in.hisabkitab.billingsoftware.service.AuditLogService;
 import in.hisabkitab.billingsoftware.service.ImageResolverService;
 import in.hisabkitab.billingsoftware.service.ItemService;
+import in.hisabkitab.billingsoftware.service.InventoryLotService;
 import in.hisabkitab.billingsoftware.service.StockMovementService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,11 +47,13 @@ public class ItemServiceImpl implements ItemService {
     private final AuditLogService auditLogService;
     private final ImageResolverService imageResolverService;
     private final StockMovementService stockMovementService;
+    private final InventoryLotService inventoryLotService;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String appBaseUrl;
 
     @Override
+    @Transactional
     public ItemResponse add(ItemRequest request, MultipartFile file) {
         if (request.getName() == null || request.getName().isBlank()) {
             throw new BusinessException("Item name is required");
@@ -113,8 +116,8 @@ public class ItemServiceImpl implements ItemService {
 
             newItem = itemRepository.save(newItem);
             int openingStock = newItem.getStockQuantity() != null ? newItem.getStockQuantity() : 0;
-            stockMovementService.record(newItem.getItemId(), newItem.getName(), "OPENING_STOCK",
-                    openingStock, 0, openingStock, "ITEM_CREATE");
+            inventoryLotService.receive(newItem, newItem.getBatchNumber(), newItem.getExpiryDate(), openingStock,
+                    newItem.getPurchaseCost(), "ITEM_CREATE", "OPENING_STOCK");
             auditLogService.log("CREATE_ITEM", "ITEM", newItem.getItemId(),
                     "Added item '" + newItem.getName() + "' SKU=" + newItem.getSku() + " stock=" + newItem.getStockQuantity());
 
@@ -224,6 +227,7 @@ public class ItemServiceImpl implements ItemService {
             if (request.getStockQuantity() < 0) {
                 throw new BusinessException("Stock quantity cannot be negative");
             }
+            inventoryLotService.reconcileAggregateStock(item, request.getStockQuantity(), "ITEM_UPDATE");
             item.setStockQuantity(request.getStockQuantity());
         }
         if (request.getLowStockThreshold() != null && request.getLowStockThreshold() >= 0) {
@@ -372,7 +376,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     @Transactional
     public ItemResponse updateStock(String itemId, Integer stockQuantity, Integer lowStockThreshold) {
-        ItemEntity item = itemRepository.findByItemIdAndStoreId(itemId, StoreContext.getStoreId())
+        ItemEntity item = itemRepository.findByItemIdAndStoreIdForUpdate(itemId, StoreContext.getStoreId())
                 .orElseThrow(() -> new ResourceNotFoundException("Item not found: " + itemId));
 
         int oldStock = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
@@ -380,6 +384,7 @@ public class ItemServiceImpl implements ItemService {
             if (stockQuantity < 0) {
                 throw new BusinessException("Stock quantity cannot be negative");
             }
+            inventoryLotService.reconcileAggregateStock(item, stockQuantity, "MANUAL_ADJUSTMENT");
             item.setStockQuantity(stockQuantity);
         }
         if (lowStockThreshold != null) {
@@ -391,8 +396,6 @@ public class ItemServiceImpl implements ItemService {
 
         item = itemRepository.save(item);
         int newStock = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
-        stockMovementService.record(itemId, item.getName(), "ADJUSTMENT", newStock - oldStock,
-                oldStock, newStock, "MANUAL_ADJUSTMENT");
         auditLogService.log("RESTOCK_ITEM", "ITEM", itemId,
                 "Updated stock for '" + item.getName() + "' to " + item.getStockQuantity());
         return convertToResponse(item);
@@ -422,7 +425,7 @@ public class ItemServiceImpl implements ItemService {
                 throw new BusinessException("Purchase costs cannot be negative");
             }
             String storeId = StoreContext.getStoreId();
-            ItemEntity item = itemRepository.findByItemIdAndStoreId(line.getItemId(), storeId)
+            ItemEntity item = itemRepository.findByItemIdAndStoreIdForUpdate(line.getItemId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Item not found: " + line.getItemId()));
             if (Boolean.TRUE.equals(item.getArchived())) {
                 throw new BusinessException("Restore archived product '" + item.getName() + "' before receiving stock");
@@ -435,9 +438,10 @@ public class ItemServiceImpl implements ItemService {
                 item.setPurchaseCost(line.getUnitCost());
             }
 
-            updatedItems.add(itemRepository.save(item));
-            stockMovementService.record(item.getItemId(), item.getName(), movementType, receivedQuantity,
-                    oldQuantity, oldQuantity + receivedQuantity, reference);
+            item = itemRepository.save(item);
+            inventoryLotService.receive(item, line.getBatchNumber(), line.getExpiryDate(), receivedQuantity,
+                    line.getUnitCost(), reference, movementType);
+            updatedItems.add(item);
             auditLogService.log("RECEIVE_STOCK", "ITEM", item.getItemId(),
                     "Received " + receivedQuantity + " units of '" + item.getName() + "' from invoice");
         }
@@ -529,7 +533,9 @@ public class ItemServiceImpl implements ItemService {
                             .gstRate(gstRate)
                             .imgUrl(autoImg)
                             .build();
-                    itemRepository.save(entity);
+                    entity = itemRepository.save(entity);
+                    inventoryLotService.receive(entity, null, null, Math.max(0, stock), purchaseCost,
+                            "CSV_IMPORT", "OPENING_STOCK");
                     imported++;
                 } catch (Exception ex) {
                     skipped++;
@@ -556,11 +562,22 @@ public class ItemServiceImpl implements ItemService {
         int horizon = Math.max(0, Math.min(days, 365));
         java.time.LocalDate cutoff = java.time.LocalDate.now().plusDays(horizon);
         String storeId = StoreContext.getStoreId();
-        return itemRepository.findActiveItemsByStoreId(storeId).stream()
-                .filter(item -> item.getExpiryDate() != null && !item.getExpiryDate().isAfter(cutoff))
-                .sorted(java.util.Comparator.comparing(ItemEntity::getExpiryDate))
-                .map(this::convertToResponse)
-                .toList();
+        List<ItemResponse> expiringLots = new ArrayList<>();
+        for (ItemEntity item : itemRepository.findActiveItemsByStoreId(storeId)) {
+            for (var lot : inventoryLotService.listLots(storeId, item.getItemId())) {
+                if (lot.getQuantity() == null || lot.getQuantity() <= 0 || lot.getExpiryDate() == null
+                        || lot.getExpiryDate().isAfter(cutoff)) continue;
+                long daysToExpiry = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), lot.getExpiryDate());
+                ItemResponse response = convertToResponse(item);
+                response.setBatchNumber(lot.getBatchNumber());
+                response.setExpiryDate(lot.getExpiryDate());
+                response.setStockQuantity(lot.getQuantity());
+                response.setDaysToExpiry(daysToExpiry);
+                response.setExpiryStatus(daysToExpiry < 0 ? "EXPIRED" : daysToExpiry <= 30 ? "EXPIRING_SOON" : "OK");
+                expiringLots.add(response);
+            }
+        }
+        return expiringLots.stream().sorted(java.util.Comparator.comparing(ItemResponse::getExpiryDate)).toList();
     }
 
     private String normalizeOptionalText(String raw, int maxLen) {

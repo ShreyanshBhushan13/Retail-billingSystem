@@ -1,5 +1,4 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
 import { AppContext } from "../../context/AppContext";
 import { isValidIndianMobile } from "../../util/indianPhone";
 import "./CardSummary.css";
@@ -11,7 +10,6 @@ import { validatePromoCode } from "../../service/PromoService";
 import { AppConstants } from "../../util/constants";
 import { getStoreLoyaltyPolicy, estimateEarnedLoyaltyPoints } from "../../util/loyaltyConfig";
 
-const UPI_APPS = ["GPay", "PhonePe", "Paytm", "BHIM"];
 const formatRupees = (amount) => new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -49,10 +47,6 @@ const CardSummary = ({
 
   // Proper retail UPI payment terminal modal state
   const [upiTerminal, setUpiTerminal] = useState(null);
-  const [selectedUpiApp, setSelectedUpiApp] = useState("GPay");
-  const [utrNumber, setUtrNumber] = useState("");
-  const [upiVerifiedChecked, setUpiVerifiedChecked] = useState(false);
-  const [upiSecondsLeft, setUpiSecondsLeft] = useState(300);
 
   // Promo & Discounts
   const [promoInput, setPromoInput] = useState("");
@@ -104,16 +98,6 @@ const CardSummary = ({
       setAppliedPromo(null);
     }
   }, [subtotal, appliedPromo]);
-
-  // Countdown timer for active UPI terminal
-  useEffect(() => {
-    if (!upiTerminal) return undefined;
-    setUpiSecondsLeft(300);
-    const interval = setInterval(() => {
-      setUpiSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [upiTerminal]);
 
   const clearAll = () => {
     setCustomerName("");
@@ -268,6 +252,7 @@ const CardSummary = ({
     }
 
     const orderData = {
+      clientOrderRef: globalThis.crypto?.randomUUID?.() || `POS-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       customerName,
       phoneNumber: mobileNumber,
       customerEmail: `${customerEmail.trim().toLowerCase()}@gmail.com`,
@@ -365,9 +350,6 @@ const CardSummary = ({
           currency: "INR",
         });
 
-        setSelectedUpiApp("GPay");
-        setUtrNumber("");
-        setUpiVerifiedChecked(false);
         setUpiTerminal({
           savedOrder: savedData,
           razorpayOrder: razorpayResponse.data,
@@ -403,6 +385,9 @@ const CardSummary = ({
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      const target = e.target;
+      const typing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+      if (typing) return;
       if (e.key === "F8") {
         e.preventDefault();
         requestPaymentRef.current("cash");
@@ -432,18 +417,6 @@ const CardSummary = ({
       order_id: razorpayOrder.id,
       name: razorpayOrder.merchantName || storeSettings?.shopName || "Retail POS Billing",
       description: `Order ${savedOrder.orderId}`,
-      config: {
-        display: {
-          blocks: {
-            upi: {
-              name: "Pay via UPI QR / Apps",
-              instruments: [{ method: "upi" }],
-            },
-          },
-          sequence: ["block.upi"],
-          preferences: { show_default_blocks: true },
-        },
-      },
       handler: async function (rzpResponse) {
         setUpiTerminal(null);
         await verifyPaymentHandler(rzpResponse, savedOrder);
@@ -469,51 +442,13 @@ const CardSummary = ({
     rzp.open();
   };
 
-  const handleConfirmUpiTerminal = async () => {
-    if (!upiTerminal) return;
-    const cleanUtr = utrNumber.trim();
-    if (cleanUtr.length < 6) {
-      toast.error("Enter the 12-digit UPI Transaction / UTR reference number");
-      return;
-    }
-    if (!upiVerifiedChecked) {
-      toast.error("Please tick confirmation that UPI amount was received");
-      return;
-    }
-    const { savedOrder, razorpayOrder } = upiTerminal;
-    setUpiTerminal(null);
-    setIsProcessing(true);
-    try {
-      await verifyPaymentHandler(
-        {
-          razorpay_order_id: razorpayOrder.id,
-          razorpay_payment_id: `${selectedUpiApp.toUpperCase()}-UTR-${cleanUtr}`,
-          razorpay_signature: "upi_terminal_confirmed",
-        },
-        savedOrder
-      );
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
   const handleCancelUpiTerminal = async () => {
     if (!upiTerminal) return;
     const { savedOrder } = upiTerminal;
     setUpiTerminal(null);
     await deleteOrderOnFailure(savedOrder.orderId);
-    toast.error("UPI payment cancelled — stock restored");
+    toast("UPI payment cancelled; stock restored", { icon: "ℹ️" });
   };
-
-  const formatTimer = (sec) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  };
-
-  const upiUri = upiTerminal
-    ? `upi://pay?pa=${encodeURIComponent(upiTerminal.razorpayOrder.merchantVpa || "retailpos@upi")}&pn=${encodeURIComponent(upiTerminal.razorpayOrder.merchantName || "Retail POS Store")}&am=${Number(upiTerminal.upiAmount).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Bill " + upiTerminal.savedOrder.orderId)}`
-    : "";
 
   return (
     <div className="pos-checkout-summary mt-1 px-2 pb-2">
@@ -738,144 +673,85 @@ const CardSummary = ({
           </section>
         </div>
       )}
-      {/* Proper Retail UPI & Razorpay Scanner Terminal Modal */}
+      {/* UPI checkout modal */}
       {upiTerminal && (
-        <div className="receipt-popup-overlay text-dark p-3">
-          <div
-            className="receipt-popup p-0 d-flex flex-column"
-            style={{ maxWidth: "440px", width: "100%", maxHeight: "92vh", overflow: "hidden", borderRadius: "16px" }}
-          >
-            <div className="d-flex justify-content-between align-items-center px-3 py-2 border-bottom bg-white" style={{ flexShrink: 0 }}>
-              <h6 className="mb-0 fw-bold">
-                <i className="bi bi-qr-code-scan text-primary me-2"></i>
-                UPI &amp; Razorpay Terminal
-              </h6>
-              <span className={`badge ${upiSecondsLeft < 60 ? "bg-danger" : "bg-dark"}`}>
-                Expires {formatTimer(upiSecondsLeft)}
-              </span>
-            </div>
-
-            <div className="p-3 overflow-y-auto flex-grow-1">
-              <div className="d-flex align-items-center justify-content-between bg-light border rounded px-2 py-1 mb-2" style={{ fontSize: "0.78rem" }}>
-                <span>
-                  Gateway:{" "}
-                  <strong className={upiTerminal.razorpayOrder?.demoMode ? "text-warning" : "text-success"}>
-                    {upiTerminal.razorpayOrder?.demoMode ? "Store UPI QR (Demo)" : "Razorpay Active"}
-                  </strong>
-                </span>
-                <span className="text-muted text-truncate ms-2" style={{ maxWidth: "150px" }}>
-                  {upiTerminal.savedOrder.orderId}
-                </span>
-              </div>
-
-              {!upiTerminal.razorpayOrder?.demoMode && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm w-100 mb-2 fw-semibold"
-                  onClick={handleLaunchRazorpayCheckout}
-                  disabled={isProcessing}
-                >
-                  <i className="bi bi-shield-check me-1"></i>
-                  Open Razorpay UPI / QR Checkout (₹{Number(upiTerminal.upiAmount).toFixed(2)})
-                </button>
-              )}
-
-              {/* Scannable NPCI UPI QR */}
-              <div className="text-center border rounded p-2 bg-light mb-2">
-                <QRCodeSVG value={upiUri} size={128} level="M" />
-                <div className="mt-1 fw-bold fs-5 text-dark">
-                  ₹{Number(upiTerminal.upiAmount).toFixed(2)}
+        <div className="upi-terminal-overlay">
+          <section className="upi-terminal-modal" role="dialog" aria-modal="true" aria-labelledby="upi-terminal-title">
+            <header className="upi-terminal-header">
+              <div className="upi-terminal-heading">
+                <span className="upi-terminal-icon" aria-hidden="true"><i className="bi bi-qr-code-scan" /></span>
+                <div>
+                  <p>PAYMENT</p>
+                  <h2 id="upi-terminal-title">Pay with UPI</h2>
                 </div>
-                <div className="text-muted" style={{ fontSize: "0.76rem" }}>
-                  Payee VPA: <strong>{upiTerminal.razorpayOrder.merchantVpa || "retailpos@upi"}</strong> • Scan with GPay, PhonePe, Paytm, BHIM
+              </div>
+              <button
+                type="button"
+                className="upi-terminal-close"
+                onClick={handleCancelUpiTerminal}
+                disabled={isProcessing}
+                aria-label="Cancel payment and restore stock"
+              >
+                <i className="bi bi-x-lg" aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="upi-terminal-body">
+              <div className="upi-terminal-status">
+                <span className="upi-status-icon" aria-hidden="true">
+                  <i className="bi bi-shield-check" />
+                </span>
+                <div>
+                  <strong>Secure Razorpay checkout</strong>
+                  <span>Your payment is verified by Razorpay</span>
                 </div>
               </div>
 
-              {upiTerminal.razorpayOrder?.demoMode && (
-                <>
-                  <div className="mb-2">
-                    <div className="small fw-bold mb-1">Customer Paid Via:</div>
-                    <div className="btn-group w-100">
-                      {UPI_APPS.map((app) => (
-                        <button
-                          key={app}
-                          type="button"
-                          className={`btn btn-sm ${selectedUpiApp === app ? "btn-primary" : "btn-outline-secondary"}`}
-                          onClick={() => setSelectedUpiApp(app)}
-                        >
-                          {app}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+              <div className="upi-terminal-order">
+                <span>Bill reference</span>
+                <code>{upiTerminal.savedOrder.orderId}</code>
+              </div>
 
-                  <div className="mb-2">
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <label className="form-label small fw-bold mb-0">
-                        UPI Reference / UTR #
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-link btn-sm p-0 text-decoration-none"
-                        onClick={() => setUtrNumber(String(Math.floor(100000000000 + Math.random() * 899999999999)))}
-                      >
-                        Simulate UTR
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="Enter 12-digit UTR (e.g. 431982741052)"
-                      value={utrNumber}
-                      onChange={(e) => setUtrNumber(e.target.value)}
-                    />
-                  </div>
+              <div className="upi-terminal-amount">
+                <span>Amount to pay</span>
+                <strong>{formatRupees(upiTerminal.upiAmount)}</strong>
+              </div>
 
-                  <div className="form-check mb-1">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="upiConfirmCheck"
-                      checked={upiVerifiedChecked}
-                      onChange={(e) => setUpiVerifiedChecked(e.target.checked)}
-                    />
-                    <label className="form-check-label small" htmlFor="upiConfirmCheck">
-                      I confirm ₹{Number(upiTerminal.upiAmount).toFixed(2)} is received on the store UPI account
-                    </label>
-                  </div>
-                </>
+              <div className="upi-terminal-steps">
+                <div className="upi-terminal-step">
+                  <span>1</span>
+                  <p><strong>Open secure checkout</strong><small>Choose UPI ID in the Razorpay window.</small></p>
+                </div>
+                <div className="upi-terminal-step">
+                  <span>2</span>
+                  <p><strong>Finish the payment</strong><small>Choose UPI ID or another supported payment method.</small></p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="upi-terminal-pay-button"
+                onClick={handleLaunchRazorpayCheckout}
+                disabled={isProcessing}
+              >
+                <i className="bi bi-lock-fill" aria-hidden="true" />
+                Continue to Razorpay
+                <i className="bi bi-arrow-up-right ms-auto" aria-hidden="true" />
+              </button>
+
+              {upiTerminal.razorpayOrder?.keyId?.startsWith("rzp_test_") && (
+                <p className="upi-terminal-test-hint">
+                  <i className="bi bi-flask" aria-hidden="true" /> Razorpay Test Mode: choose UPI ID. Use <code>success@razorpay</code> for success or <code>failure@razorpay</code> for failure. The QR requires an actual UPI app payment.
+                </p>
               )}
             </div>
 
-            <div className="px-3 py-2 border-top bg-white d-flex gap-2" style={{ flexShrink: 0 }}>
-              {upiTerminal.razorpayOrder?.demoMode ? (
-                <>
-                  <button
-                    className="btn btn-success btn-sm flex-grow-1 fw-semibold"
-                    onClick={handleConfirmUpiTerminal}
-                    disabled={isProcessing || !upiVerifiedChecked || utrNumber.trim().length < 6}
-                  >
-                    Verify &amp; Complete Payment
-                  </button>
-                  <button
-                    className="btn btn-outline-danger btn-sm"
-                    onClick={handleCancelUpiTerminal}
-                    disabled={isProcessing}
-                  >
-                    Cancel
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="btn btn-outline-danger btn-sm w-100"
-                  onClick={handleCancelUpiTerminal}
-                  disabled={isProcessing}
-                >
-                  Cancel Order &amp; Restore Stock
-                </button>
-              )}
-            </div>
-          </div>
+            <footer className="upi-terminal-footer">
+              <button type="button" className="upi-terminal-cancel upi-terminal-cancel-wide" onClick={handleCancelUpiTerminal} disabled={isProcessing}>
+                Cancel payment and restore stock
+              </button>
+            </footer>
+          </section>
         </div>
       )}
 

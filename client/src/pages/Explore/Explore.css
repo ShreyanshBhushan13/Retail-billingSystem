@@ -405,4 +405,18 @@
     min-height: 360px;
     padding: 10px;
   }
+
+  .explore-container .input-group > .form-control {
+    min-width: 0;
+  }
+
+  .explore-container .right-column .pos-payment-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .explore-container .right-column .pos-payment-buttons > * {
+    min-width: 0;
+  }
 }

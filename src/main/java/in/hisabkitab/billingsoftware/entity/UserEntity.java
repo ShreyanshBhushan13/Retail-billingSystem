@@ -38,7 +38,7 @@ public class UserEntity {
     @Builder.Default
     private Boolean initialAdmin = false;
     @Builder.Default
-    @Column(name = "auth_version", nullable = false)
+    @Column(name = "auth_version", nullable = false, columnDefinition = "INT DEFAULT 0")
     private Integer authVersion = 0;
     @CreationTimestamp
     @Column(updatable = false)

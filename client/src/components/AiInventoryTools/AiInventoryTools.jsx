@@ -104,6 +104,8 @@ const AiInventoryTools = () => {
         itemId: line.itemId,
         quantity: Number(line.quantity),
         unitCost: line.unitCost === "" || Number(line.unitCost) <= 0 ? null : Number(line.unitCost),
+        batchNumber: line.batchNumber?.trim() || null,
+        expiryDate: line.expiryDate || null,
       }));
     if (!lines.length) {
       toast.error("Match at least one invoice line and enter its quantity");
@@ -195,6 +197,8 @@ const AiInventoryTools = () => {
                     </div>
                     <div className="col-6"><input className="form-control form-control-sm" type="number" min="1" value={line.quantity} onChange={(event) => updateInvoiceLine(index, "quantity", event.target.value)} aria-label="Received quantity" /></div>
                     <div className="col-6"><input className="form-control form-control-sm" type="number" min="0" step="0.01" value={line.unitCost ?? ""} onChange={(event) => updateInvoiceLine(index, "unitCost", event.target.value)} placeholder="Unit purchase cost" aria-label="Unit purchase cost" /></div>
+                    <div className="col-6"><input className="form-control form-control-sm" value={line.batchNumber || ""} onChange={(event) => updateInvoiceLine(index, "batchNumber", event.target.value)} placeholder="Batch / lot number" aria-label="Batch or lot number" /></div>
+                    <div className="col-6"><input className="form-control form-control-sm" type="date" value={line.expiryDate || ""} onChange={(event) => updateInvoiceLine(index, "expiryDate", event.target.value)} aria-label="Lot expiry date" /></div>
                   </div>
                 </div>
               ))}

@@ -104,8 +104,8 @@ const InventoryReports = () => {
           {filteredMovements.length ? (
             <div className="table-responsive">
               <table className="table table-dark table-sm align-middle mb-0">
-                <thead><tr><th>{t("report_when")}</th><th>{t("report_product")}</th><th>{t("report_type")}</th><th>{t("report_change")}</th><th>{t("report_before")}</th><th>{t("report_after")}</th><th>{t("report_reference")}</th></tr></thead>
-                <tbody>{filteredMovements.map((movement) => <tr key={movement.id}><td>{dateTime(movement.createdAt)}</td><td>{movement.itemName}</td><td>{movement.movementType}</td><td className={movement.quantityDelta < 0 ? "text-danger" : "text-success"}>{movement.quantityDelta > 0 ? "+" : ""}{movement.quantityDelta}</td><td>{movement.quantityBefore}</td><td>{movement.quantityAfter}</td><td>{movement.reference || "—"}</td></tr>)}</tbody>
+                <thead><tr><th>{t("report_when")}</th><th>{t("report_product")}</th><th>Batch</th><th>{t("report_type")}</th><th>{t("report_change")}</th><th>{t("report_before")}</th><th>{t("report_after")}</th><th>{t("report_reference")}</th></tr></thead>
+                <tbody>{filteredMovements.map((movement) => <tr key={movement.id}><td>{dateTime(movement.createdAt)}</td><td>{movement.itemName}</td><td>{movement.inventoryLotBatch || "—"}</td><td>{movement.movementType}</td><td className={movement.quantityDelta < 0 ? "text-danger" : "text-success"}>{movement.quantityDelta > 0 ? "+" : ""}{movement.quantityDelta}</td><td>{movement.quantityBefore}</td><td>{movement.quantityAfter}</td><td>{movement.reference || "—"}</td></tr>)}</tbody>
               </table>
             </div>
           ) : (

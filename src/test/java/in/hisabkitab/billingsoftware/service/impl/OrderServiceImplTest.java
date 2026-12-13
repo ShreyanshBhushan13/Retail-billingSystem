@@ -10,6 +10,7 @@ import in.hisabkitab.billingsoftware.io.OrderRequest;
 import in.hisabkitab.billingsoftware.io.OrderResponse;
 import in.hisabkitab.billingsoftware.io.PaymentDetails;
 import in.hisabkitab.billingsoftware.io.PaymentMethod;
+import in.hisabkitab.billingsoftware.io.PaymentVerificationRequest;
 import in.hisabkitab.billingsoftware.repository.ItemRepository;
 import in.hisabkitab.billingsoftware.repository.OrderEntityRepository;
 import in.hisabkitab.billingsoftware.repository.UserRepository;
@@ -21,7 +22,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +47,7 @@ class OrderServiceImplTest {
     @Mock private GeminiService geminiService;
     @Mock private ItemService itemService;
     @Mock private StockMovementService stockMovementService;
+    @Mock private InventoryLotService inventoryLotService;
     @Spy private StoreSettingsService storeSettingsService = new StoreSettingsService(null, null);
 
     @InjectMocks
@@ -120,6 +126,26 @@ class OrderServiceImplTest {
     }
 
     @Test
+    void createOrderWithExistingClientReferenceReturnsOriginalWithoutDeductingTwice() {
+        OrderEntity original = OrderEntity.builder().orderId("ORD-ORIGINAL").storeId(StoreContext.DEFAULT_STORE_ID)
+                .clientOrderRef("POS-ONE").customerName("Aarav").phoneNumber("9876543210")
+                .items(List.of()).paymentDetails(PaymentDetails.builder().status(PaymentDetails.PaymentStatus.COMPLETED).build())
+                .build();
+        when(orderEntityRepository.findByStoreIdAndClientOrderRef(StoreContext.DEFAULT_STORE_ID, "POS-ONE"))
+                .thenReturn(Optional.of(original));
+
+        OrderResponse result = orderService.createOrder(OrderRequest.builder().clientOrderRef("POS-ONE")
+                .customerName("Aarav").phoneNumber("9876543210").paymentMethod("CASH")
+                .cartItems(List.of(OrderRequest.OrderItemRequest.builder()
+                        .itemId("item-1").name("Coffee Beans").quantity(1).build()))
+                .build());
+
+        assertEquals("ORD-ORIGINAL", result.getOrderId());
+        verify(itemRepository, never()).findByItemIdAndStoreIdForUpdate(anyString(), anyString());
+        verify(orderEntityRepository, never()).save(any());
+    }
+
+    @Test
     void deleteOrder_restoresDeductedStock() {
         OrderEntity pendingOrder = OrderEntity.builder()
                 .orderId("ORD-PENDING-1")
@@ -165,5 +191,60 @@ class OrderServiceImplTest {
         assertEquals(PaymentDetails.PaymentStatus.REFUNDED, res.getPaymentDetails().getStatus());
         assertEquals(12, sampleItem.getStockQuantity());
         verify(customerService).revertLoyaltyForOrderForStore(StoreContext.DEFAULT_STORE_ID, "9876543210", 0, 4, 420.0);
+    }
+
+    @Test
+    void verifyPaymentAcceptsValidRazorpaySignatureAndCompletesOrder() throws Exception {
+        String secret = "test-secret";
+        String rzpOrderId = "order_test_1";
+        String paymentId = "pay_test_1";
+        ReflectionTestUtils.setField(orderService, "razorpayKeySecret", secret);
+        OrderEntity pending = OrderEntity.builder().orderId("ORD-PAY-1").storeId(StoreContext.DEFAULT_STORE_ID)
+                .customerName("Aarav").phoneNumber("9876543210").grandTotal(210.0)
+                .paymentMethod(PaymentMethod.UPI).stockDeducted(true).stockRestored(false)
+                .items(List.of()).paymentDetails(PaymentDetails.builder().status(PaymentDetails.PaymentStatus.PENDING).build())
+                .build();
+        when(orderEntityRepository.findByOrderIdAndStoreId("ORD-PAY-1", StoreContext.DEFAULT_STORE_ID)).thenReturn(Optional.of(pending));
+        when(orderEntityRepository.save(any(OrderEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        doReturn(StoreSettingsEntity.builder().build()).when(storeSettingsService).getSettingsForStore(StoreContext.DEFAULT_STORE_ID);
+
+        OrderResponse response = orderService.verifyPayment(new PaymentVerificationRequest(
+                rzpOrderId, paymentId, hmac(rzpOrderId + "|" + paymentId, secret), "ORD-PAY-1"));
+
+        assertEquals(PaymentDetails.PaymentStatus.COMPLETED, response.getPaymentDetails().getStatus());
+        assertEquals(paymentId, response.getPaymentDetails().getRazorpayPaymentId());
+        verify(customerService).upsertAndApplyLoyaltyForStore(StoreContext.DEFAULT_STORE_ID,
+                "Aarav", "9876543210", 0, 2, 210.0);
+    }
+
+    @Test
+    void webhookRejectsInvalidSignature() {
+        ReflectionTestUtils.setField(orderService, "razorpayWebhookSecret", "test-webhook-secret");
+        assertThrows(RuntimeException.class, () -> orderService.handleRazorpayWebhook("{}", "invalid"));
+        verify(orderEntityRepository, never()).findByPaymentDetailsRazorpayOrderId(anyString());
+    }
+
+    @Test
+    void webhookCapturesPaymentOnlyAfterValidSignature() throws Exception {
+        String secret = "test-webhook-secret";
+        ReflectionTestUtils.setField(orderService, "razorpayWebhookSecret", secret);
+        String payload = "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"order_id\":\"order_test_2\",\"id\":\"pay_test_2\"}}}}";
+        OrderEntity pending = OrderEntity.builder().orderId("ORD-HOOK-1").storeId(StoreContext.DEFAULT_STORE_ID)
+                .paymentDetails(PaymentDetails.builder().status(PaymentDetails.PaymentStatus.PENDING)
+                        .razorpayOrderId("order_test_2").build()).items(List.of()).build();
+        when(orderEntityRepository.findByPaymentDetailsRazorpayOrderId("order_test_2")).thenReturn(Optional.of(pending));
+
+        orderService.handleRazorpayWebhook(payload, hmac(payload, secret));
+
+        assertEquals(PaymentDetails.PaymentStatus.COMPLETED, pending.getPaymentDetails().getStatus());
+        assertEquals("pay_test_2", pending.getPaymentDetails().getRazorpayPaymentId());
+        verify(orderEntityRepository).save(pending);
+    }
+
+    private static String hmac(String message, String secret) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] bytes = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+        return java.util.HexFormat.of().formatHex(bytes);
     }
 }

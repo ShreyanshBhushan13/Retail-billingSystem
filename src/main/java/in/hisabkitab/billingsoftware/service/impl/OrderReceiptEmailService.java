@@ -81,8 +81,16 @@ public class OrderReceiptEmailService {
             mailSender.send(message);
             log.info("Sent receipt email for order {}", order.getOrderId());
         } catch (Exception exception) {
-            log.error("Could not send receipt email for order {} ({})", order.getOrderId(),
-                    exception.getClass().getSimpleName());
+            Throwable rootCause = exception;
+            while (rootCause.getCause() != null && rootCause.getCause() != rootCause) {
+                rootCause = rootCause.getCause();
+            }
+            String diagnostic = rootCause.getMessage() == null ? "no provider details"
+                    : rootCause.getMessage()
+                            .replaceAll("(?i)[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}", "[email]")
+                            .replaceAll("(?i)(password|secret|authorization)\\s*[:=]\\s*\\S+", "$1=[redacted]");
+            log.error("Could not send receipt email for order {} ({}): {}", order.getOrderId(),
+                    rootCause.getClass().getSimpleName(), diagnostic);
             throw new BusinessException("Bill completed, but its receipt email could not be sent. Check SMTP and retry.");
         }
     }

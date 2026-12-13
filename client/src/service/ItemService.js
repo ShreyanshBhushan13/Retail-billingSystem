@@ -23,6 +23,9 @@ export const restoreItem = async (itemId) => apiClient.post(`/admin/items/${item
 export const fetchStockMovements = async (limit = 200) =>
   apiClient.get(`/admin/stock-movements?limit=${limit}`);
 
+export const fetchInventoryLots = async (itemId) =>
+  apiClient.get(`/admin/items/${encodeURIComponent(itemId)}/lots`);
+
 export const fetchItems = async () => {
   return await apiClient.get("/items");
 };

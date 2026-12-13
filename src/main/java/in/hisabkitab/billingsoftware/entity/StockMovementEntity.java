@@ -46,6 +46,12 @@ public class StockMovementEntity {
 
     private String reference;
 
+    @Column(name = "inventory_lot_id")
+    private Long inventoryLotId;
+
+    @Column(name = "inventory_lot_batch", length = 64)
+    private String inventoryLotBatch;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

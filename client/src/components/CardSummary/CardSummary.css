@@ -95,3 +95,98 @@
 @media (prefers-reduced-motion: reduce) {
   .cash-confirm-overlay, .cash-confirm-modal { animation: none; }
 }
+
+.upi-terminal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(11, 18, 32, .72);
+  backdrop-filter: blur(8px);
+  animation: upi-overlay-in 160ms ease-out;
+}
+
+.upi-terminal-modal {
+  display: flex;
+  width: min(100%, 410px);
+  max-height: min(88vh, 640px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .82);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .38);
+  color: #172338;
+  animation: upi-modal-in 190ms ease-out;
+}
+
+.upi-terminal-header {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 15px;
+  border-bottom: 1px solid #edf0f5;
+  background: linear-gradient(120deg, #fff 55%, #f3f7ff);
+}
+
+.upi-terminal-heading { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.upi-terminal-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 12px; background: #eaf1ff; color: #2155c8; font-size: 18px; }
+.upi-terminal-heading p { margin: 0 0 3px; color: #738096; font-size: 9px; font-weight: 850; letter-spacing: .14em; }
+.upi-terminal-heading h2 { margin: 0; color: #172338; font-size: 17px; font-weight: 800; letter-spacing: -.025em; }
+.upi-terminal-close { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 0; border-radius: 10px; background: #f1f4f8; color: #657187; cursor: pointer; }
+.upi-terminal-close:hover:not(:disabled) { background: #e7edf5; color: #26354a; }
+.upi-terminal-close:disabled { opacity: .55; cursor: wait; }
+
+.upi-terminal-body { overflow-y: auto; padding: 13px 15px 15px; }
+.upi-terminal-status { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid #d9efe3; border-radius: 14px; background: #f3fbf6; }
+.upi-status-icon { display: grid; width: 35px; height: 35px; flex: 0 0 35px; place-items: center; border-radius: 11px; background: #ddf4e6; color: #18834f; font-size: 17px; }
+.upi-terminal-status > div { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.upi-terminal-status strong { color: #213247; font-size: 12px; font-weight: 800; }
+.upi-terminal-status span:not(.upi-status-icon) { color: #708096; font-size: 10px; }
+
+.upi-terminal-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 11px; color: #788599; font-size: 10px; }
+.upi-terminal-order code { overflow: hidden; max-width: 68%; color: #54647b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.upi-terminal-amount { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px; padding: 11px 13px; border: 1px solid #e5ebf4; border-radius: 12px; background: linear-gradient(135deg, #f8faff, #f2f6ff); }
+.upi-terminal-amount span { color: #68778c; font-size: 11px; font-weight: 650; }
+.upi-terminal-amount strong { color: #172f60; font-size: 22px; font-weight: 850; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+
+.upi-terminal-steps { display: grid; gap: 8px; margin: 12px 2px; }
+.upi-terminal-step { display: flex; align-items: flex-start; gap: 8px; }
+.upi-terminal-step > span { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; border-radius: 50%; background: #eaf1ff; color: #2459c9; font-size: 10px; font-weight: 800; }
+.upi-terminal-step p { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.upi-terminal-step strong { color: #334258; font-size: 11px; font-weight: 750; }
+.upi-terminal-step small { color: #7b8798; font-size: 10px; }
+.upi-terminal-pay-button { display: flex; width: 100%; min-height: 42px; align-items: center; gap: 9px; padding: 0 13px; border: 0; border-radius: 10px; background: linear-gradient(105deg, #1769e8, #2947b8); box-shadow: 0 8px 18px rgba(38, 86, 192, .2); color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: transform .14s ease, box-shadow .14s ease; }
+.upi-terminal-pay-button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 11px 22px rgba(38, 86, 192, .27); }
+.upi-terminal-pay-button:disabled { opacity: .65; cursor: wait; }
+.upi-terminal-test-hint { display: flex; align-items: flex-start; gap: 7px; margin: 11px 0 0; padding: 10px 11px; border: 1px solid #dce8ff; border-radius: 11px; background: #f5f8ff; color: #596b87; font-size: 10px; line-height: 1.5; }
+.upi-terminal-test-hint i { margin-top: 1px; color: #4267bb; }
+.upi-terminal-test-hint code { color: #244eac; font-size: 10px; font-weight: 750; }
+
+.upi-terminal-footer { display: flex; gap: 8px; padding: 10px 15px 12px; border-top: 1px solid #edf0f5; background: #fff; }
+.upi-terminal-footer button { min-height: 38px; border-radius: 10px; font: inherit; font-size: 10px; font-weight: 800; cursor: pointer; transition: background .14s ease, transform .14s ease; }
+.upi-terminal-cancel:disabled { opacity: .58; cursor: wait; }
+.upi-terminal-cancel { padding: 0 15px; border: 1px solid #e1e6ed; background: #fff; color: #667386; }
+.upi-terminal-cancel:hover:not(:disabled) { background: #f6f7f9; }
+.upi-terminal-cancel-wide { width: 100%; }
+
+@keyframes upi-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes upi-modal-in { from { opacity: 0; transform: translateY(9px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@media (max-width: 520px) {
+  .upi-terminal-overlay { align-items: end; padding: 9px; }
+  .upi-terminal-modal { max-height: min(92vh, 640px); border-radius: 18px 18px 14px 14px; }
+  .upi-terminal-header { min-height: 60px; padding: 10px 13px; }
+  .upi-terminal-body { padding: 12px 13px 14px; }
+  .upi-terminal-footer { padding: 11px 15px max(13px, env(safe-area-inset-bottom)); }
+  .upi-terminal-amount strong { font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upi-terminal-overlay, .upi-terminal-modal { animation: none; }
+  .upi-terminal-pay-button, .upi-terminal-footer button { transition: none; }
+}

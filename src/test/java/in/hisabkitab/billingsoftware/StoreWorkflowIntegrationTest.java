@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import in.hisabkitab.billingsoftware.entity.CategoryEntity;
 import in.hisabkitab.billingsoftware.entity.ItemEntity;
+import in.hisabkitab.billingsoftware.entity.StoreSettingsEntity;
+import in.hisabkitab.billingsoftware.entity.UserEntity;
 import in.hisabkitab.billingsoftware.repository.CategoryRepository;
 import in.hisabkitab.billingsoftware.repository.ItemRepository;
+import in.hisabkitab.billingsoftware.repository.StoreSettingsRepository;
+import in.hisabkitab.billingsoftware.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -14,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import in.hisabkitab.billingsoftware.service.InventoryLotService;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -44,6 +50,10 @@ class StoreWorkflowIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private ItemRepository itemRepository;
     @Autowired private CategoryRepository categoryRepository;
+    @Autowired private StoreSettingsRepository storeSettingsRepository;
+    @Autowired private UserRepository userRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private InventoryLotService inventoryLotService;
 
     @Test
     void cashierSaleAdminStockReceiptLowStockAlertAndRefundAreVisibleToBothRoles() throws Exception {
@@ -200,30 +210,71 @@ class StoreWorkflowIntegrationTest {
         assertTrue(containsMovement(movements, "RESTORE"));
     }
 
-    private String signUpAndLoginAdmin(String email, String password) throws Exception {
-        String signupBody = objectMapper.writeValueAsString(Map.of(
-                "name", "Workflow Admin",
-                "email", email,
-                "password", password
-        ));
-        mockMvc.perform(post("/auth/signup")
+    @Test
+    void lotsAreReceivedDeductedFefoAndRestoredToTheirOriginalBatchesOnRefund() throws Exception {
+        String adminToken = signUpAndLoginAdmin("lot-admin@store.com", "AdminPass123");
+        CategoryEntity category = categoryRepository.findAll().stream().findFirst().orElseGet(() ->
+                categoryRepository.save(CategoryEntity.builder().categoryId(UUID.randomUUID().toString())
+                        .name("Lot Test").bgColor("#198754").imgUrl("").build()));
+        String itemId = "lot-item-" + UUID.randomUUID();
+        ItemEntity item = itemRepository.save(ItemEntity.builder().itemId(itemId).name("Lot Test Medicine")
+                .sku("LOT-" + UUID.randomUUID()).price(new BigDecimal("10.00")).stockQuantity(0)
+                .lowStockThreshold(0).gstRate(0.0).category(category).imgUrl("").build());
+
+        item.setStockQuantity(3);
+        itemRepository.save(item);
+        inventoryLotService.receive(item, "BATCH-LATE", java.time.LocalDate.now().plusDays(30), 3,
+                new BigDecimal("4.00"), "RECEIVE-LATE", "SUPPLIER_RECEIPT");
+        item.setStockQuantity(5);
+        itemRepository.save(item);
+        inventoryLotService.receive(item, "BATCH-EARLY", java.time.LocalDate.now().plusDays(3), 2,
+                new BigDecimal("4.50"), "RECEIVE-EARLY", "SUPPLIER_RECEIPT");
+
+        String cashierToken = createCashierAndLogin(adminToken, "lot-cashier@store.com", "CashierPass123");
+        String saleJson = objectMapper.writeValueAsString(Map.of("customerName", "Lot Buyer",
+                "phoneNumber", "9000000010", "paymentMethod", "CASH",
+                "cartItems", List.of(Map.of("itemId", itemId, "name", item.getName(), "quantity", 3))));
+        JsonNode sale = objectMapper.readTree(mockMvc.perform(post("/orders")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(saleJson))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+
+        JsonNode afterSale = getJson(adminToken, "/admin/items/" + itemId + "/lots");
+        assertEquals(0, findLot(afterSale, "BATCH-EARLY").path("quantity").asInt());
+        assertEquals(2, findLot(afterSale, "BATCH-LATE").path("quantity").asInt());
+        String orderId = sale.path("orderId").asText();
+        mockMvc.perform(post("/orders/{orderId}/refund", orderId)
+                        .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody))
-                .andExpect(status().isCreated());
+                        .content("{\"reason\":\"Lot test return\"}"))
+                .andExpect(status().isOk());
+
+        JsonNode afterRefund = getJson(adminToken, "/admin/items/" + itemId + "/lots");
+        assertEquals(2, findLot(afterRefund, "BATCH-EARLY").path("quantity").asInt());
+        assertEquals(3, findLot(afterRefund, "BATCH-LATE").path("quantity").asInt());
+    }
+
+    private JsonNode findLot(JsonNode lots, String batchNumber) {
+        for (JsonNode lot : lots) if (batchNumber.equals(lot.path("batchNumber").asText())) return lot;
+        fail("Missing inventory lot " + batchNumber + " in " + lots);
+        return objectMapper.createObjectNode();
+    }
+
+    private String signUpAndLoginAdmin(String email, String password) throws Exception {
+        String storeId = "store-default";
+        storeSettingsRepository.findByStoreId(storeId).orElseGet(() -> storeSettingsRepository.save(
+                StoreSettingsEntity.builder().storeId(storeId).storeCode("DEFAULT-TEST")
+                        .shopName("Workflow Test Store").shopType("GENERAL").build()));
+        userRepository.save(UserEntity.builder().userId(UUID.randomUUID().toString()).storeId(storeId)
+                .name("Workflow Admin").email(email).password(passwordEncoder.encode(password))
+                .role("ROLE_ADMIN").accessApproved(true).initialAdmin(true).authVersion(0).build());
         return login(email, password);
     }
 
     private String createCashierAndLogin(String adminToken, String email, String password) throws Exception {
-        String cashierBody = objectMapper.writeValueAsString(Map.of(
-                "name", "Workflow Cashier",
-                "email", email,
-                "password", password
-        ));
-        mockMvc.perform(post("/admin/users")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cashierBody))
-                .andExpect(status().isCreated());
+        userRepository.save(UserEntity.builder().userId(UUID.randomUUID().toString()).storeId("store-default")
+                .name("Workflow Cashier").email(email).password(passwordEncoder.encode(password))
+                .role("ROLE_USER").accessApproved(true).initialAdmin(false).authVersion(0).build());
         return login(email, password);
     }
 

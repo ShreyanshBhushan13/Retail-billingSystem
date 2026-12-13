@@ -36,9 +36,14 @@ public class EmailOtpService {
 
     @Transactional
     public void send(String email, String purpose) {
+        if (email == null || email.length() > 254
+                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new BusinessException("Enter a valid email address");
+        }
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
-            throw new BusinessException("Email OTP is not configured. Set the SMTP server and sender address.");
+        boolean smtpConfigured = mailSender != null && fromAddress != null && !fromAddress.isBlank();
+        if (!smtpConfigured) {
+            throw new BusinessException("Email OTP is unavailable because email delivery is not configured.");
         }
 
         Instant now = Instant.now();

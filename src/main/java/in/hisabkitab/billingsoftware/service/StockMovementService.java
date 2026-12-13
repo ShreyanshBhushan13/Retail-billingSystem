@@ -21,6 +21,18 @@ public class StockMovementService {
 
     public void recordForStore(String storeId, String itemId, String itemName, String type, int delta,
                                int before, int after, String reference) {
+        recordForStoreAndLot(storeId, itemId, itemName, type, delta, before, after, reference, null);
+    }
+
+    public void recordForStoreAndLot(String storeId, String itemId, String itemName, String type, int delta,
+                                     int before, int after, String reference, Long inventoryLotId) {
+        recordForStoreAndLot(storeId, itemId, itemName, type, delta, before, after, reference,
+                inventoryLotId, null);
+    }
+
+    public void recordForStoreAndLot(String storeId, String itemId, String itemName, String type, int delta,
+                                     int before, int after, String reference, Long inventoryLotId,
+                                     String inventoryLotBatch) {
         if (delta == 0) return;
         repository.save(StockMovementEntity.builder()
                 .storeId((storeId == null || storeId.isBlank()) ? StoreContext.DEFAULT_STORE_ID : storeId)
@@ -31,6 +43,8 @@ public class StockMovementService {
                 .quantityBefore(before)
                 .quantityAfter(after)
                 .reference(reference)
+                .inventoryLotId(inventoryLotId)
+                .inventoryLotBatch(inventoryLotBatch)
                 .build());
     }
 

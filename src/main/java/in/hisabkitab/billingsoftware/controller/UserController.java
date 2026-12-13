@@ -38,7 +38,7 @@ public class UserController {
     public Map<String, String> requestCashierEmailVerification(@RequestBody Map<String, String> body) {
         if (body == null) throw new BusinessException("Gmail address is required");
         userService.requestCashierEmailVerification(body.get("email"));
-        return Map.of("message", "A verification code has been sent to the Gmail address");
+        return Map.of("message", "Enter the verification code received at this Gmail address to continue.");
     }
 
     @PostMapping("/users")

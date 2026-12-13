@@ -78,7 +78,8 @@ const CardItems = () => {
                     <button
                       className="btn btn-danger btn-sm"
                       onClick={() => updateQuantity(item.itemId, item.quantity - 1)}
-                      disabled={item.quantity === 1}
+                      aria-label={`Remove one ${item.name} from the bill`}
+                      title={item.quantity === 1 ? "Remove this item from the bill" : "Decrease quantity"}
                     >
                       <i className="bi bi-dash"></i>
                     </button>
@@ -87,6 +88,8 @@ const CardItems = () => {
                       className="btn btn-primary btn-sm"
                       onClick={() => updateQuantity(item.itemId, item.quantity + 1)}
                       disabled={item.stockQuantity !== undefined && (item.quantity + 1) * mult > item.stockQuantity}
+                      aria-label={`Add one ${item.name} to the bill`}
+                      title="Increase quantity"
                     >
                       <i className="bi bi-plus"></i>
                     </button>
@@ -117,6 +120,8 @@ const CardItems = () => {
                       className="btn btn-outline-danger btn-sm"
                       style={{ width: "auto" }}
                       onClick={() => removeFromCart(item.itemId)}
+                      aria-label={`Remove ${item.name} from the bill`}
+                      title={`Remove ${item.name} from the bill`}
                     >
                       <i className="bi bi-trash"></i>
                     </button>

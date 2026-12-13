@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "tbl_order_items")
 @Data
@@ -26,4 +29,9 @@ public class OrderItemEntity {
     private Double taxAmount;
     private String unitLabel;
     private Integer packMultiplier;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "order_item_id")
+    @Builder.Default
+    private List<OrderItemLotAllocationEntity> lotAllocations = new ArrayList<>();
 }

@@ -100,9 +100,10 @@ const SignUp = () => {
     setSendingOtp(true);
     setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
     try {
-      await requestStoreSignupOtp(email);
+      const response = await requestStoreSignupOtp(email);
       setOtpSent(true);
       setForm((current) => ({ ...current, email, verificationCode: "" }));
+      if (response.data?.message) toast.success(response.data.message);
     } catch (error) {
       const message = error.response?.data?.message || "";
       if (/wait 30 seconds/i.test(message)) setOtpSent(true);

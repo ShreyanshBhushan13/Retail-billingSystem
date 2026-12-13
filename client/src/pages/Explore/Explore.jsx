@@ -131,6 +131,7 @@ const Explore = () => {
   const rightColRef = useRef(null);
   const customerSectionRef = useRef(null);
   const cartSectionRef = useRef(null);
+  const catalogSearchRef = useRef(null);
   const voiceRecognitionRef = useRef(null);
   const voiceStoppedByUserRef = useRef(false);
   const [voiceListening, setVoiceListening] = useState(false);
@@ -138,6 +139,24 @@ const Explore = () => {
   const [voiceDraft, setVoiceDraft] = useState([]);
 
   useEffect(() => () => voiceRecognitionRef.current?.stop(), []);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "F2") {
+        const target = event.target;
+        const editing = target instanceof HTMLElement
+          && (target.matches("input, textarea, select") || target.isContentEditable);
+        if (editing && target !== catalogSearchRef.current) return;
+        event.preventDefault();
+        catalogSearchRef.current?.focus();
+        catalogSearchRef.current?.select();
+      } else if (event.key === "Escape" && document.activeElement === catalogSearchRef.current) {
+        setSearchText("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const stopVoiceOrder = () => {
     voiceStoppedByUserRef.current = true;
@@ -397,6 +416,7 @@ const Explore = () => {
                   <i className="bi bi-search"></i>
                 </span>
                 <input
+                  ref={catalogSearchRef}
                   type="search"
                   className="form-control bg-dark text-light border-secondary"
                   placeholder={t("pos_search_placeholder")}
@@ -460,7 +480,7 @@ const Explore = () => {
                 )}
               </div>
               <span id="catalog-search-help" className="visually-hidden">
-                Type to filter the catalog. Press Enter to add an exact item name or barcode/SKU match to the cart.
+                Scan or type a product name, SKU, or barcode, then press Enter to add an exact match. Press F2 to focus search; Escape clears it.
               </span>
             </form>
           </div>

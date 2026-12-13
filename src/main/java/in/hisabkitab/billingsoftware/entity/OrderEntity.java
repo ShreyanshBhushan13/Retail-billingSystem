@@ -29,6 +29,9 @@ public class OrderEntity {
     @Column(unique = true)
     private String orderId;
 
+    @Column(name = "client_order_ref", length = 64)
+    private String clientOrderRef;
+
     @Column(name = "store_id", length = 64)
     @Builder.Default
     private String storeId = StoreContext.DEFAULT_STORE_ID;

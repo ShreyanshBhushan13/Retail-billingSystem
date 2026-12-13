@@ -7,6 +7,7 @@ import in.hisabkitab.billingsoftware.Config.StoreContext;
 import in.hisabkitab.billingsoftware.entity.ItemEntity;
 import in.hisabkitab.billingsoftware.entity.OrderEntity;
 import in.hisabkitab.billingsoftware.entity.OrderItemEntity;
+import in.hisabkitab.billingsoftware.entity.OrderItemLotAllocationEntity;
 import in.hisabkitab.billingsoftware.entity.PromoCodeEntity;
 import in.hisabkitab.billingsoftware.entity.StoreSettingsEntity;
 import in.hisabkitab.billingsoftware.entity.UserEntity;
@@ -53,6 +54,7 @@ public class OrderServiceImpl implements OrderService {
     private final ItemService itemService;
     private final StockMovementService stockMovementService;
     private final StoreSettingsService storeSettingsService;
+    private final InventoryLotService inventoryLotService;
 
     @Value("${razorpay.key.secret:}")
     private String razorpayKeySecret;
@@ -83,6 +85,15 @@ public class OrderServiceImpl implements OrderService {
         }
 
         String storeId = StoreContext.getStoreId();
+        if (request.getClientOrderRef() != null && !request.getClientOrderRef().isBlank()) {
+            String clientOrderRef = request.getClientOrderRef().trim();
+            if (clientOrderRef.length() > 64) throw new BusinessException("Client order reference is too long");
+            Optional<OrderEntity> previouslyCreated = orderEntityRepository.findByStoreIdAndClientOrderRef(storeId, clientOrderRef);
+            if (previouslyCreated.isPresent()) return convertToResponse(previouslyCreated.get());
+            request.setClientOrderRef(clientOrderRef);
+        }
+        String orderId = "ORD-" + System.currentTimeMillis() + "-"
+                + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
         List<OrderItemEntity> orderItems = new ArrayList<>();
         double subtotal = 0.0;
         double rawTax = 0.0;
@@ -111,7 +122,9 @@ public class OrderServiceImpl implements OrderService {
                                 (item.getBaseUnit() != null ? item.getBaseUnit() : "pcs"));
             }
 
-            // Deduct stock atomically under pessimistic lock
+            List<OrderItemLotAllocationEntity> lotAllocations;
+            // The item lock serializes competing checkouts; lot locks preserve FEFO ordering.
+            lotAllocations = inventoryLotService.allocateFefo(storeId, item, deductQty, available, orderId);
             item.setStockQuantity(available - deductQty);
             itemRepository.save(item);
 
@@ -161,6 +174,7 @@ public class OrderServiceImpl implements OrderService {
                     .taxAmount(lineTax)
                     .unitLabel(unitLabel)
                     .packMultiplier(unitsPerPack)
+                    .lotAllocations(lotAllocations)
                     .build());
         }
 
@@ -201,6 +215,8 @@ public class OrderServiceImpl implements OrderService {
         String cashierEmail = auditLogService.currentActor();
         String cashierName = resolveCashierName(cashierEmail);
         OrderEntity newOrder = OrderEntity.builder()
+                .orderId(orderId)
+                .clientOrderRef(request.getClientOrderRef())
                 .storeId(storeId)
                 .customerName(request.getCustomerName().trim())
                 .phoneNumber(customerPhone)
@@ -230,16 +246,6 @@ public class OrderServiceImpl implements OrderService {
         }
 
         newOrder = orderEntityRepository.save(newOrder);
-        String stockReference = newOrder.getOrderId();
-        for (OrderItemEntity orderItem : orderItems) {
-            itemRepository.findByItemIdAndStoreId(orderItem.getItemId(), storeId).ifPresent(item -> {
-                int after = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
-                int mult = orderItem.getPackMultiplier() != null && orderItem.getPackMultiplier() > 0 ? orderItem.getPackMultiplier() : 1;
-                int quantity = (orderItem.getQuantity() != null ? orderItem.getQuantity() : 0) * mult;
-                stockMovementService.recordForStore(storeId, item.getItemId(), orderItem.getName(), "SALE", -quantity,
-                        after + quantity, after, stockReference);
-            });
-        }
         auditLogService.log("CREATE_ORDER", "ORDER", newOrder.getOrderId(),
                 "Created " + paymentMethod + " order total=₹" + grandTotal + " items=" + orderItems.size());
 
@@ -332,10 +338,16 @@ public class OrderServiceImpl implements OrderService {
                     int current = item.getStockQuantity() != null ? item.getStockQuantity() : 0;
                     int mult = oi.getPackMultiplier() != null && oi.getPackMultiplier() > 0 ? oi.getPackMultiplier() : 1;
                     int restored = (oi.getQuantity() != null ? oi.getQuantity() : 0) * mult;
-                    item.setStockQuantity(current + restored);
+                    List<OrderItemLotAllocationEntity> allocations = oi.getLotAllocations() == null
+                            ? List.of() : oi.getLotAllocations();
+                    int lotRestored = allocations.isEmpty() ? 0 : inventoryLotService.restoreAllocations(
+                            orderStoreId, item, allocations, current, order.getOrderId(), "SALE_REVERSAL");
+                    item.setStockQuantity(current + (allocations.isEmpty() ? restored : lotRestored));
                     itemRepository.save(item);
-                    stockMovementService.recordForStore(orderStoreId, item.getItemId(), item.getName(), "SALE_REVERSAL",
-                            restored, current, current + restored, order.getOrderId());
+                    if (allocations.isEmpty()) {
+                        stockMovementService.recordForStore(orderStoreId, item.getItemId(), item.getName(), "SALE_REVERSAL",
+                                restored, current, current + restored, order.getOrderId());
+                    }
                 });
             }
             order.setStockRestored(true);
@@ -432,7 +444,7 @@ public class OrderServiceImpl implements OrderService {
 
     private boolean verifyRazorpaySignature(String razorpayOrderId, String razorpayPaymentId, String razorpaySignature) {
         if (razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
-            return razorpayOrderId != null && razorpayOrderId.startsWith("order_demo_");
+            return false;
         }
         if (razorpayOrderId == null || razorpayPaymentId == null || razorpaySignature == null) {
             return false;

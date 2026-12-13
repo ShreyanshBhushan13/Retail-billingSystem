@@ -1,6 +1,8 @@
 package in.hisabkitab.billingsoftware.service;
 
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -11,6 +13,7 @@ import org.springframework.util.StringUtils;
 @Service
 @RequiredArgsConstructor
 public class GoogleIdentityService {
+    private static final Logger log = LoggerFactory.getLogger(GoogleIdentityService.class);
     private final JwtDecoder googleJwtDecoder;
 
     @Value("${app.auth.google.client-id:}")
@@ -35,7 +38,9 @@ public class GoogleIdentityService {
             if (!StringUtils.hasText(name)) name = cleanEmail.substring(0, cleanEmail.indexOf('@'));
             return new GoogleIdentity(cleanEmail, name);
         } catch (JwtException exception) {
-            throw new IllegalArgumentException("Google sign-in could not be verified");
+            log.warn("Google credential verification failed: {}", exception.getMessage());
+            throw new IllegalArgumentException(
+                    "Google sign-in could not be verified. Check that the client IDs match and the backend can reach Google's certificate service.");
         }
     }
 

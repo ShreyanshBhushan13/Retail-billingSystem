@@ -8,6 +8,9 @@ import in.hisabkitab.billingsoftware.io.ItemResponse;
 import in.hisabkitab.billingsoftware.service.AiCopilotService;
 import in.hisabkitab.billingsoftware.service.ItemService;
 import in.hisabkitab.billingsoftware.service.StockMovementService;
+import in.hisabkitab.billingsoftware.service.InventoryLotService;
+import in.hisabkitab.billingsoftware.Config.StoreContext;
+import in.hisabkitab.billingsoftware.entity.InventoryLotEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +26,7 @@ public class ItemController {
     private final ItemService itemService;
     private final AiCopilotService aiCopilotService;
     private final StockMovementService stockMovementService;
+    private final InventoryLotService inventoryLotService;
     private final ObjectMapper objectMapper;
 
     @PostMapping("/admin/items")
@@ -71,6 +75,11 @@ public class ItemController {
             @RequestParam(required = false) String itemId,
             @RequestParam(defaultValue = "200") int limit) {
         return stockMovementService.recent(itemId, limit);
+    }
+
+    @GetMapping("/admin/items/{itemId}/lots")
+    public List<InventoryLotEntity> inventoryLots(@PathVariable String itemId) {
+        return inventoryLotService.listLots(StoreContext.getStoreId(), itemId);
     }
 
     @GetMapping("/items/low-stock")

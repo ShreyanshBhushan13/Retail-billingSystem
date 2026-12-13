@@ -5,6 +5,7 @@ import { fetchItems } from "../service/ItemService.js";
 import { fetchPublicStoreSettings, fetchStoreSettings } from "../service/SettingsService.js";
 import { fetchMyProfile } from "../service/AuthService.js";
 import { getLanguageMeta, translate } from "../i18n/translations.js";
+import { syncOfflineQueue } from "../util/offlineSync.js";
 import { createOrder, sendOrderReceipt } from "../service/OrderService.js";
 import {
   enqueueOfflineOrder,
@@ -164,24 +165,21 @@ export const AppContextProvider = (props) => {
     setSyncingOffline(true);
     let syncedCount = 0;
     try {
-      for (const entry of queued) {
-        try {
-          const orderResponse = await createOrder(entry.payload);
+      syncedCount = await syncOfflineQueue(queued, {
+        send: (entry) => createOrder(entry.payload),
+        remove: removeOfflineOrder,
+        onAccepted: (entry, orderResponse) => {
           if (orderResponse.data?.paymentDetails?.status === "COMPLETED" && entry.payload?.customerEmail) {
             sendOrderReceipt(orderResponse.data.orderId)
               .then(() => toast.success(`Receipt sent to ${entry.payload.customerEmail}`))
               .catch((error) => toast.error(error.response?.data?.message || "Bill synced, but its receipt email could not be sent."));
           }
-          await removeOfflineOrder(entry.offlineRef);
-          syncedCount++;
-        } catch (err) {
-          if (!err?.response) {
-            break; // Still offline
-          }
+        },
+        onRejected: (entry, err) => {
           // Server rejected this specific queued order (e.g. out of stock); keep for manual review or notify
           toast.error(`Offline bill ${entry.offlineRef} failed sync: ${err.response?.data?.message || "Rejected"}`);
-        }
-      }
+        },
+      });
       if (syncedCount > 0) {
         toast.success(`Synced ${syncedCount} offline bill(s) to server`);
         await refreshCatalog();
