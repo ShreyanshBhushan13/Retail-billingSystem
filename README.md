@@ -7,6 +7,16 @@ A full-stack, multi-store **Retail Billing & POS SaaS Application** built with *
 - **Backend API (Render):** https://hisabkitab-backend-pwgj.onrender.com *(free-tier instance may take ~30–50s to wake up on first request)*
 - **Database:** Managed MySQL-compatible **TiDB Cloud** (`billing_app`)
 
+## Tech Stack & Frameworks
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 19, Vite 7, React Router 7, Bootstrap 5, Axios |
+| **Backend** | Java 17, Spring Boot 3.2.5, Spring Security (JWT + Google OAuth), Spring Data JPA |
+| **Database & Migrations** | MySQL / TiDB Cloud (Prod), H2 (Dev), Flyway 10 |
+| **AI & ML** | Google Gemini API, Pure-Java Ridge Regression & Holt Seasonal Forecasting, RFM + K-Means |
+| **Payments & Email** | Razorpay UPI, JavaMailSender (SMTP OTP & Sign-In Alerts) |
+| **Deployment & Tooling** | Vercel (Frontend), Render + Docker (Backend), Maven, ESLint |
+
 ---
 
 ## Key Features
