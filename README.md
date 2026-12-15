@@ -92,6 +92,7 @@ cd Retail-billingSystem-main
 Keep `dev` last so its H2 datasource settings take precedence over any MySQL settings in `application-local.properties`.
 
 ### Environment & Database Notes
+- Local Spring Boot runs load an optional `.env` from the backend project directory (or the nested backend directory when launched from the workspace root); set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` there for sign-in alerts and email OTPs. Environment variables supplied by the shell or deployment take precedence.
 - Configure `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, and `JWT_SECRET_KEY` (at least 32 characters) for MySQL/production runs (see `.env.example`).
 - MySQL schemas are managed with Flyway migrations (`V2` through `V12` in `src/main/resources/db/migration`).
 - Import `postman_collection.json` for API testing across auth, stores, catalog, orders, and AI endpoints.

@@ -26,7 +26,23 @@ class ForecastAndSegmentationTest {
     }
 
     @Test
-    void rfmKMeansClustersChampionsAndAtRiskSeparately() throws Exception {
+    void ridgeMlModelTrainsAndEvaluatesAgainstBaseline() {
+        double[] series = new double[90];
+        for (int i = 0; i < 90; i++) {
+            double base = 1200.0 + i * 20.0;
+            double dowFactor = (i % 7 == 5 || i % 7 == 6) ? 1.40 : 0.90;
+            series[i] = base * dowFactor;
+        }
+        Double mlNextDay = ForecastService.ridgePredictDay(series, 90, 1);
+        double baselineNextDay = ForecastService.holtSeasonalPredictDay(series, 90, 1);
+
+        assertNotNull(mlNextDay, "Expected Ridge ML model to train on 90-day history");
+        assertTrue(mlNextDay > 1500.0, "Expected Ridge ML prediction to capture level and trend");
+        assertTrue(baselineNextDay > 1500.0, "Expected Holt baseline prediction to remain valid");
+    }
+
+    @Test
+    void rfmKMeansClustersLoyalAndAtRiskSeparately() throws Exception {
         Class<?> rawClass = Class.forName("in.hisabkitab.billingsoftware.service.CustomerSegmentationService$RawRfm");
         var ctor = rawClass.getDeclaredConstructor();
         ctor.setAccessible(true);
@@ -46,7 +62,7 @@ class ForecastAndSegmentationTest {
                         null, List.of(vip, loyal, recent, dormant, dormant2), today);
 
         assertEquals(5, result.size());
-        assertEquals("Champions", result.get(0).segment());
+        assertEquals("Loyal", result.get(0).segment());
         assertEquals("VIP Priya", result.get(0).name());
         assertEquals("At-Risk", result.get(result.size() - 1).segment());
     }

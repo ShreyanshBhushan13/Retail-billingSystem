@@ -30,6 +30,8 @@ public interface OrderEntityRepository extends JpaRepository<OrderEntity, Long>,
 
     List<OrderEntity> findByStoreIdAndPhoneNumberOrderByCreatedAtDesc(String storeId, String phoneNumber);
 
+    List<OrderEntity> findByStoreIdAndCustomerNameIgnoreCaseOrderByCreatedAtDesc(String storeId, String customerName);
+
     Optional<OrderEntity> findByPaymentDetailsRazorpayOrderId(String razorpayOrderId);
 
     List<OrderEntity> findAllByOrderByCreatedAtDesc();

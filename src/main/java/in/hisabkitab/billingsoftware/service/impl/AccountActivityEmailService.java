@@ -75,7 +75,7 @@ public class AccountActivityEmailService {
         try {
             JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
             if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
-                log.warn("Account activity email skipped because SMTP is not configured");
+                log.warn("Account activity email skipped: configure SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM in the local environment");
                 return;
             }
 
@@ -124,8 +124,7 @@ public class AccountActivityEmailService {
             mailSender.send(mimeMessage);
             log.info("Sent account activity email ({})", heading);
         } catch (Exception exception) {
-            log.warn("Could not send account activity email ({}): {}", exception.getClass().getSimpleName(),
-                    exception.getMessage());
+            log.warn("Could not send account activity email; check SMTP settings and provider logs", exception);
         }
     }
 

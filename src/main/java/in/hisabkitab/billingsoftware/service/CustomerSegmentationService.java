@@ -79,7 +79,7 @@ public class CustomerSegmentationService {
         List<RfmCustomerPoint> segmented = clusterRfmCustomers(rawList, today);
 
         Map<String, Integer> counts = new LinkedHashMap<>();
-        for (String seg : List.of("Champions", "Loyal", "Potential", "At-Risk")) {
+        for (String seg : List.of("Loyal", "Potential", "At-Risk")) {
             counts.put(seg, 0);
         }
         Map<String, Double> revenueBySeg = new LinkedHashMap<>();
@@ -89,7 +89,7 @@ public class CustomerSegmentationService {
         }
 
         List<Map<String, Object>> segmentSummary = new ArrayList<>();
-        for (String seg : List.of("Champions", "Loyal", "Potential", "At-Risk")) {
+        for (String seg : List.of("Loyal", "Potential", "At-Risk")) {
             Map<String, Object> s = new LinkedHashMap<>();
             s.put("segment", seg);
             s.put("count", counts.getOrDefault(seg, 0));
@@ -100,7 +100,7 @@ public class CustomerSegmentationService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("totalCustomers", segmented.size());
-        result.put("method", segmented.size() >= 4 ? "RFM + K-Means Clustering (k=" + Math.min(4, segmented.size()) + ")" : "RFM Rule-Based (< 4 customers)");
+        result.put("method", segmented.size() >= 3 ? "RFM + K-Means Clustering (k=" + Math.min(3, segmented.size()) + ")" : "RFM Rule-Based (< 3 customers)");
         result.put("segmentSummary", segmentSummary);
         result.put("customers", segmented.stream().limit(30).toList());
         return result;
@@ -121,7 +121,7 @@ public class CustomerSegmentationService {
             features[i][2] = r.monetary;
         }
 
-        if (n < 4) {
+        if (n < 3) {
             List<RfmCustomerPoint> out = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 RawRfm r = rawList.get(i);
@@ -147,7 +147,7 @@ public class CustomerSegmentationService {
             }
         }
 
-        int k = Math.min(4, n);
+        int k = Math.min(3, n);
         // Deterministic quantile initialization ordered by composite RFM score
         Integer[] orderIdx = new Integer[n];
         for (int i = 0; i < n; i++) orderIdx[i] = i;
@@ -200,13 +200,13 @@ public class CustomerSegmentationService {
             }
         }
 
-        // Rank clusters by centroid RFM score (highest = Champions, lowest = At-Risk)
+        // Rank clusters by centroid RFM score (highest = Loyal, lowest = At-Risk)
         Integer[] clusterOrder = new Integer[k];
         for (int c = 0; c < k; c++) clusterOrder[c] = c;
         Arrays.sort(clusterOrder, Comparator.comparingDouble((Integer c) ->
                 0.35 * centroids[c][0] + 0.35 * centroids[c][1] + 0.30 * centroids[c][2]).reversed());
 
-        String[] labels = {"Champions", "Loyal", "Potential", "At-Risk"};
+        String[] labels = {"Loyal", "Potential", "At-Risk"};
         Map<Integer, String> clusterLabel = new HashMap<>();
         for (int rank = 0; rank < k; rank++) {
             clusterLabel.put(clusterOrder[rank], labels[Math.min(rank, labels.length - 1)]);
@@ -223,7 +223,7 @@ public class CustomerSegmentationService {
     }
 
     private static String ruleSegment(long recencyDays, int frequency, double monetary) {
-        if (frequency >= 3 && recencyDays <= 30) return "Champions";
+        if (frequency >= 3 && recencyDays <= 30) return "Loyal";
         if (frequency >= 2 && recencyDays <= 60) return "Loyal";
         if (recencyDays > 45) return "At-Risk";
         return "Potential";
@@ -231,7 +231,6 @@ public class CustomerSegmentationService {
 
     private static String actionForSegment(String segment) {
         return switch (segment) {
-            case "Champions" -> "Reward with VIP loyalty bonus or early offers";
             case "Loyal" -> "Offer combo bundles to grow basket size";
             case "Potential" -> "Send second-visit coupon to build habit";
             default -> "Send win-back discount promo via SMS/Email";

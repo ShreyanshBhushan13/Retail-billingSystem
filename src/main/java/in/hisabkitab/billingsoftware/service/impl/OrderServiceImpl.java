@@ -548,6 +548,20 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public List<OrderResponse> findOrdersByCustomer(String phoneNumber, String customerName) {
+        String storeId = StoreContext.getStoreId();
+        List<OrderEntity> orders;
+        if (phoneNumber != null && !phoneNumber.isBlank()) {
+            orders = orderEntityRepository.findByStoreIdAndPhoneNumberOrderByCreatedAtDesc(storeId, phoneNumber.trim());
+        } else if (customerName != null && !customerName.isBlank()) {
+            orders = orderEntityRepository.findByStoreIdAndCustomerNameIgnoreCaseOrderByCreatedAtDesc(storeId, customerName.trim());
+        } else {
+            return List.of();
+        }
+        return orders.stream().map(this::convertToResponse).collect(Collectors.toList());
+    }
+
+    @Override
     public DashboardResponse getDashboardAnalytics() {
         return getDashboardAnalytics(null);
     }

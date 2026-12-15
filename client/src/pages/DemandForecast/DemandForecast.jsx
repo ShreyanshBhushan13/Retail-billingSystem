@@ -2,10 +2,79 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppContext } from "../../context/AppContext";
 import { fetchDemandForecast } from "../../service/AiService";
-import { fetchCustomerSegments } from "../../service/CustomerService";
+import { fetchCustomerLedger, fetchCustomerSegments, fetchSegmentCustomerOrders } from "../../service/CustomerService";
 import ActualVsPredictedChart from "../../components/ActualVsPredictedChart/ActualVsPredictedChart";
 import { formatInrExact } from "../../util/formatCurrency";
 import "./DemandForecast.css";
+
+const normalizeSegments = (data) => {
+  if (!data) return null;
+  const summary = new Map();
+  (data.segmentSummary || []).forEach((segment) => {
+    const name = segment.segment === "Champions" ? "Loyal" : segment.segment;
+    const current = summary.get(name) || { segment: name, count: 0, totalSpend: 0 };
+    current.count += Number(segment.count) || 0;
+    current.totalSpend += Number(segment.totalSpend) || 0;
+    summary.set(name, current);
+  });
+  return {
+    ...data,
+    segmentSummary: ["Loyal", "Potential", "At-Risk"].map((name) => ({
+      ...summary.get(name),
+      segment: name,
+      count: summary.get(name)?.count || 0,
+      totalSpend: summary.get(name)?.totalSpend || 0,
+    })),
+    customers: (data.customers || []).map((customer) => ({
+      ...customer,
+      segment: customer.segment === "Champions" ? "Loyal" : customer.segment,
+    })),
+  };
+};
+
+const CustomerInsights = ({ segments, onOpenCustomer }) => (
+  <section className="forecast-customer-insights" aria-labelledby="forecast-customer-title">
+    <header className="forecast-customer-heading">
+      <span className="forecast-customer-icon"><i className="bi bi-people" aria-hidden="true" /></span>
+      <span><h2 id="forecast-customer-title">Customer segments</h2><small>{segments.totalCustomers} customers grouped by buying activity</small></span>
+    </header>
+    <div className="forecast-segment-grid">
+      {(segments.segmentSummary || []).map((segment) => (
+        <article key={segment.segment} className={`forecast-segment-card ${segment.segment.toLowerCase().replace(/[^a-z]+/g, "-")}`}>
+          <div className="forecast-segment-topline"><span>{segment.segment}</span><strong>{segment.count}</strong></div>
+          <strong className="forecast-segment-spend">{formatInrExact(segment.totalSpend || 0)}</strong>
+          <small>Total spend</small>
+        </article>
+      ))}
+    </div>
+    {(segments.customers || []).length > 0 && (
+      <details className="forecast-customer-list">
+        <summary><span>View customer list</span><span>{segments.customers.length} customers <i className="bi bi-chevron-down" aria-hidden="true" /></span></summary>
+        <div className="table-responsive forecast-customer-table-wrap">
+          <table className="table table-dark align-middle mb-0 forecast-customer-table">
+            <thead><tr><th>Customer</th><th>Segment</th><th>Recency</th><th>Orders</th><th className="text-end">Total spend</th></tr></thead>
+            <tbody>
+              {segments.customers.map((customer, index) => (
+                <tr key={`${customer.phone || customer.name}-${index}`}>
+                  <td>
+                    <button type="button" className="forecast-customer-link" onClick={() => onOpenCustomer(customer)}>
+                      <span>{customer.name}</span><small>View orders <i className="bi bi-arrow-up-right" aria-hidden="true" /></small>
+                    </button>
+                    {customer.phone ? <span className="text-secondary ms-1">({customer.phone})</span> : ""}
+                  </td>
+                  <td><span className="badge bg-warning text-dark">{customer.segment}</span></td>
+                  <td>{customer.recencyDays}d ago</td>
+                  <td>{customer.frequency}</td>
+                  <td className="text-end">{formatInrExact(customer.monetary)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    )}
+  </section>
+);
 
 const DemandForecast = () => {
   const { languageMeta, auth } = useContext(AppContext);
@@ -17,6 +86,30 @@ const DemandForecast = () => {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [recoveryFilter, setRecoveryFilter] = useState("recovery");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [customerOrders, setCustomerOrders] = useState([]);
+  const [customerOrdersLoading, setCustomerOrdersLoading] = useState(false);
+  const [customerOrdersError, setCustomerOrdersError] = useState("");
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+
+  const openCustomerOrders = async (customer) => {
+    setSelectedCustomer(customer);
+    setCustomerOrders([]);
+    setCustomerOrdersError("");
+    setExpandedOrderId(null);
+    setCustomerOrdersLoading(true);
+    try {
+      const response = customer.phone
+        ? await fetchCustomerLedger(customer.phone)
+        : await fetchSegmentCustomerOrders({ name: customer.name });
+      setCustomerOrders(response.data?.orders || []);
+    } catch (requestError) {
+      setCustomerOrdersError(requestError.response?.data?.message
+        || (!requestError.response ? "Could not connect to the store server. Please try again." : "Could not load this customer's past orders."));
+    } finally {
+      setCustomerOrdersLoading(false);
+    }
+  };
 
   const loadForecast = async (force = false) => {
     setLoading(true);
@@ -28,7 +121,7 @@ const DemandForecast = () => {
           fetchCustomerSegments().catch(() => ({ data: null })),
         ]);
         setForecast(response.data);
-        if (segRes?.data) setSegments(segRes.data);
+        if (segRes?.data) setSegments(normalizeSegments(segRes.data));
         setLoading(false);
         return;
       } catch (requestError) {
@@ -77,19 +170,20 @@ const DemandForecast = () => {
 
   const expectedUnits = products.reduce((total, item) => total + (Number(item.predictedNext7Days) || 0), 0);
   const reorderCount = products.filter((item) => Number(item.suggestedReorderQty) > 0).length;
-  const completedOrders = Number(forecast?.evaluatedOrders90d) || 0;
+  const expectedRevenue = Number(forecast?.revenueForecastReport?.next7DaysPredictedRevenue) || 0;
 
   return (
     <main className="demand-forecast-page">
       <div className="demand-forecast-content">
         <header className="forecast-hero">
           <div className="forecast-hero-copy">
-            <span className="forecast-eyebrow"><i className="bi bi-graph-up-arrow me-2" aria-hidden="true" />Inventory planning</span>
-            <h1>Product demand forecast</h1>
+            <span className="forecast-eyebrow"><i className="bi bi-graph-up-arrow me-2" aria-hidden="true" />INVENTORY PLANNING</span>
+            <h1>Demand forecast</h1>
+            <p>Plan replenishment with expected sales and stock risk for the next 7 days.</p>
           </div>
-          <button className="btn btn-warning fw-semibold" type="button" onClick={() => loadForecast(true)} disabled={loading}>
-            <i className={`bi ${loading ? "bi-arrow-repeat" : "bi-arrow-clockwise"} me-2`} aria-hidden="true" />
-            {loading ? "Updating…" : "Refresh forecast"}
+          <button className="forecast-refresh-button" type="button" onClick={() => loadForecast(true)} disabled={loading}>
+            <i className={`bi ${loading ? "bi-arrow-repeat" : "bi-arrow-clockwise"}`} aria-hidden="true" />
+            {loading ? "Updating..." : "Refresh forecast"}
           </button>
         </header>
 
@@ -101,135 +195,124 @@ const DemandForecast = () => {
         )}
 
         {loading && !forecast && (
-          <div className="row g-3 mt-2 placeholder-glow">
-            {[1, 2, 3].map((idx) => (
-              <div key={idx} className="col-md-4">
-                <div className="card bg-dark border-secondary p-3 rounded-4">
-                  <span className="placeholder col-7 mb-2 rounded"></span>
-                  <span className="placeholder col-5 mb-2 rounded"></span>
-                  <span className="placeholder col-10 rounded"></span>
-                </div>
-              </div>
-            ))}
+          <div className="forecast-loading" role="status">
+            <span className="spinner-border spinner-border-sm text-warning" />
+            <span>Building your forecast...</span>
           </div>
         )}
 
-        {(forecast || loading) && <section className="forecast-stat-grid" aria-label="Forecast summary">
+        {forecast && <section className="forecast-stat-grid" aria-label="Forecast summary">
           <article className="forecast-stat-card">
-            <span className="forecast-stat-icon"><i className="bi bi-box-seam" aria-hidden="true" /></span>
-            <div><span>Active products</span><strong>{loading && !forecast ? "—" : products.length}</strong></div>
-          </article>
-          <article className="forecast-stat-card">
-            <span className="forecast-stat-icon blue"><i className="bi bi-cart-check" aria-hidden="true" /></span>
-            <div><span>Expected units · next 7 days</span><strong>{loading && !forecast ? "—" : expectedUnits}</strong></div>
+            <span className="forecast-stat-icon blue"><i className="bi bi-box-arrow-in-down" aria-hidden="true" /></span>
+            <div><span>Expected demand · next 7 days</span><strong>{expectedUnits} <small>units</small></strong></div>
           </article>
           <article className="forecast-stat-card">
             <span className="forecast-stat-icon red"><i className="bi bi-exclamation-triangle" aria-hidden="true" /></span>
-            <div><span>Products to review for reorder</span><strong>{loading && !forecast ? "—" : reorderCount}</strong></div>
+            <div><span>Reorder suggestions</span><strong>{reorderCount}</strong></div>
           </article>
           <article className="forecast-stat-card">
-            <span className="forecast-stat-icon violet"><i className="bi bi-receipt" aria-hidden="true" /></span>
-            <div><span>Completed bills checked · 90 days</span><strong>{loading && !forecast ? "—" : completedOrders}</strong></div>
+            <span className="forecast-stat-icon violet"><i className="bi bi-currency-rupee" aria-hidden="true" /></span>
+            <div><span>Expected revenue · next 7 days</span><strong>{formatInrExact(expectedRevenue)}</strong></div>
           </article>
         </section>}
 
         {forecast && (
-          <section className="row g-3 mb-3">
-            <div className="col-lg-8">
+          <section className="forecast-analysis-grid">
+            <div className="forecast-chart-card">
               <ActualVsPredictedChart
                 series={forecast.actualVsPredictedSeries || []}
                 report={forecast.revenueForecastReport || null}
               />
             </div>
-            <div className="col-lg-4">
-              <div className="p-3 rounded-4 bg-dark border border-warning h-100 d-flex flex-column justify-content-between">
+            {(forecast.marketInsights?.nextHotItems?.length > 0 || forecast.marketInsights?.pricingAndStockAction) && (
+              <aside className="forecast-insight-card">
                 <div>
-                  <h6 className="text-warning fw-bold mb-2">
-                    <i className="bi bi-stars me-1"></i>
-                    AI Forecast Explanation
-                  </h6>
-                  <ul className="small text-light ps-3 mb-2">
-                    {(forecast.marketInsights?.nextHotItems || []).map((line, i) => (
-                      <li key={i} className="mb-1">{line}</li>
-                    ))}
-                  </ul>
+                  <div className="forecast-insight-heading"><h2><i className="bi bi-stars" aria-hidden="true" /> AI insights</h2><span>From recent sales</span></div>
+                  <ol className="forecast-insight-list">
+                    {(forecast.marketInsights?.nextHotItems || []).map((line, index) => {
+                      const parts = String(line).split(/\s+[-–—]\s+/, 2);
+                      return (
+                        <li key={`${line}-${index}`}>
+                          <span className="forecast-insight-dot" aria-hidden="true" />
+                          <div><strong>{parts.length > 1 ? parts[0] : "Demand signal"}</strong><p>{parts.length > 1 ? parts[1] : line}</p></div>
+                        </li>
+                      );
+                    })}
+                  </ol>
                   {forecast.marketInsights?.pricingAndStockAction && (
-                    <div className="p-2 rounded bg-warning bg-opacity-10 border border-warning small text-warning">
-                      <strong>Action:</strong> {forecast.marketInsights.pricingAndStockAction}
+                    <div className="forecast-insight-action"><span><i className="bi bi-lightning-charge-fill" aria-hidden="true" /> Suggested action</span><strong>{forecast.marketInsights.pricingAndStockAction}</strong></div>
+                  )}
+                </div>
+              </aside>
+            )}
+          </section>
+        )}
+
+        {segments && <CustomerInsights segments={segments} onOpenCustomer={openCustomerOrders} />}
+
+        {selectedCustomer && (
+          <div className="customer-orders-overlay" role="dialog" aria-modal="true" aria-labelledby="customer-orders-title" tabIndex={-1} onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedCustomer(null);
+          }}>
+            <div className="customer-orders-dialog">
+              <div className="customer-orders-modal">
+                <div className="customer-orders-header">
+                  <div>
+                    <span className="customer-orders-eyebrow">CUSTOMER HISTORY</span>
+                    <h2 id="customer-orders-title">{selectedCustomer.name}</h2>
+                    <p>{selectedCustomer.phone || "Customer"} · {selectedCustomer.frequency} recorded orders</p>
+                  </div>
+                  <button type="button" className="customer-orders-close" aria-label="Close" onClick={() => setSelectedCustomer(null)}><i className="bi bi-x-lg" aria-hidden="true" /></button>
+                </div>
+                <div className="customer-orders-body">
+                  {customerOrdersLoading ? (
+                    <div className="customer-orders-state"><span className="spinner-border spinner-border-sm text-warning" />Loading past orders...</div>
+                  ) : customerOrdersError ? (
+                    <div className="customer-orders-error"><i className="bi bi-exclamation-circle" aria-hidden="true" /><span>{customerOrdersError}</span></div>
+                  ) : customerOrders.length === 0 ? (
+                    <div className="customer-orders-state">No previous orders found for this customer.</div>
+                  ) : (
+                    <div className="d-grid gap-2">
+                      {customerOrders.map((order) => {
+                        const isExpanded = expandedOrderId === order.orderId;
+                        return (
+                          <article key={order.orderId} className="customer-order-card">
+                            <button type="button" className="customer-order-toggle" onClick={() => setExpandedOrderId(isExpanded ? null : order.orderId)} aria-expanded={isExpanded}>
+                              <span className="d-flex flex-wrap justify-content-between gap-2">
+                                <span><strong>Order {order.orderId}</strong><span className="d-block">{order.createdAt ? new Date(order.createdAt).toLocaleString() : "Date unavailable"}</span></span>
+                                <span className="text-end"><strong>{formatInrExact(order.grandTotal || 0)}</strong><span className="d-block">{order.paymentDetails?.status || order.paymentMethod || "Order"} · {order.items?.length || 0} items</span></span>
+                              </span>
+                            </button>
+                            {isExpanded && (
+                              <div className="customer-order-items">
+                                {(order.items || []).length ? order.items.map((item, itemIndex) => (
+                                  <div key={`${item.itemId || item.name}-${itemIndex}`} className="d-flex justify-content-between gap-3 py-1 small">
+                                    <span>{item.name} <span>× {item.quantity}</span></span>
+                                    <span>{formatInrExact((Number(item.price) || 0) * (Number(item.quantity) || 0))}</span>
+                                  </div>
+                                )) : <div className="small text-secondary">No item details on this bill.</div>}
+                                <div className="customer-order-total"><strong>Total</strong><strong>{formatInrExact(order.grandTotal || 0)}</strong></div>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               </div>
             </div>
-          </section>
-        )}
-
-        {segments && (
-          <section className="p-3 rounded-4 bg-dark border border-secondary mb-3">
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <div>
-                <h5 className="mb-0 text-light fw-bold">
-                  <i className="bi bi-people me-2 text-warning"></i>
-                  Customer Segments
-                </h5>
-                <div className="small text-secondary">
-                  {segments.totalCustomers} customer(s)
-                </div>
-              </div>
-            </div>
-            <div className="row g-2 mb-3">
-              {(segments.segmentSummary || []).map((seg) => (
-                <div key={seg.segment} className="col-6 col-md-3">
-                  <div className="p-2 rounded-3 bg-secondary bg-opacity-10 border border-secondary h-100">
-                    <div className="d-flex justify-content-between align-items-center">
-                      <span className="fw-bold text-warning small">{seg.segment}</span>
-                      <span className="badge bg-dark border border-secondary">{seg.count}</span>
-                    </div>
-                    <div className="small text-light mt-1">{formatInrExact(seg.totalSpend || 0)}</div>
-                    <div className="text-secondary mt-1" style={{ fontSize: "0.7rem" }}>{seg.action}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {(segments.customers || []).length > 0 && (
-              <div className="table-responsive" style={{ maxHeight: "220px" }}>
-                <table className="table table-dark table-sm align-middle mb-0 small">
-                  <thead>
-                    <tr className="text-secondary">
-                      <th>Customer</th>
-                      <th>Segment</th>
-                      <th>Recency</th>
-                      <th>Orders</th>
-                      <th className="text-end">Total Spend</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {segments.customers.slice(0, 12).map((c, idx) => (
-                      <tr key={`${c.phone}-${idx}`}>
-                        <td>{c.name} {c.phone ? <span className="text-secondary">({c.phone})</span> : ""}</td>
-                        <td><span className="badge bg-warning text-dark">{c.segment}</span></td>
-                        <td>{c.recencyDays}d ago</td>
-                        <td>{c.frequency}</td>
-                        <td className="text-end">{formatInrExact(c.monetary)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          </div>
         )}
 
         {(forecast || loading) && <section className="forecast-products-panel">
           <div className="forecast-products-heading">
             <div>
-              <h2>Forecast by product</h2>
+              <span className="forecast-section-eyebrow">INVENTORY OUTLOOK</span>
+              <h2>Stock and demand</h2>
+              <p>Review expected sales, stock cover, and reorder guidance.</p>
             </div>
-            {forecast?.forecastAccuracyPercent != null && (
-              <span className="badge bg-info text-dark px-3 py-2" title={forecast.accuracyMethod}>
-                Historical backtest: {forecast.forecastAccuracyPercent}%
-              </span>
-            )}
+            <span className="forecast-result-count">{filteredProducts.length} of {products.length} products</span>
           </div>
 
           <div className="forecast-filters">
@@ -304,6 +387,7 @@ const DemandForecast = () => {
           )}
 
         </section>}
+
       </div>
     </main>
   );

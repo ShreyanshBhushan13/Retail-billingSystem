@@ -46,4 +46,13 @@ public class CustomerController {
         response.put("orders", orderService.findOrdersByPhone(cleanPhone));
         return response;
     }
+
+    @GetMapping("/segment-orders")
+    public Map<String, Object> getSegmentCustomerOrders(
+            @RequestParam(required = false) String phone,
+            @RequestParam(required = false) String name) {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("orders", orderService.findOrdersByCustomer(phone, name));
+        return response;
+    }
 }

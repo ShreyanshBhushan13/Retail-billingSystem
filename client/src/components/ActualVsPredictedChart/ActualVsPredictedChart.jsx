@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { formatInrCompact, formatInrExact } from "../../util/formatCurrency";
+import "./ActualVsPredictedChart.css";
 
 const ActualVsPredictedChart = ({ series = [], report = null }) => {
+  const [selectedIndex, setSelectedIndex] = useState(null);
   if (!Array.isArray(series) || series.length === 0) {
     return (
       <div className="p-3 rounded-3 bg-dark border border-secondary text-secondary small">
@@ -37,6 +40,26 @@ const ActualVsPredictedChart = ({ series = [], report = null }) => {
 
   const forecastStartIdx = series.findIndex((p) => p.type === "FORECAST");
   const forecastDividerX = forecastStartIdx > 0 ? (xFor(forecastStartIdx - 1) + xFor(forecastStartIdx)) / 2 : null;
+  const selectedPoint = selectedIndex === null ? null : series[selectedIndex];
+  const reportAccuracy = Number(report?.accuracyPercent);
+  const accuracyBadgeClass = reportAccuracy >= 80
+    ? "bg-success text-white"
+    : reportAccuracy >= 50 ? "bg-warning text-dark" : "bg-danger text-white";
+  const selectPoint = (index) => setSelectedIndex(index);
+  const selectPointFromKeyboard = (event, index) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectPoint(index);
+    }
+  };
+  const selectedDate = selectedPoint?.date
+    ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })
+      .format(new Date(`${selectedPoint.date}T00:00:00`))
+    : selectedPoint?.label;
+  const hasActual = selectedPoint?.actualSales !== null && selectedPoint?.actualSales !== undefined;
+  const absoluteDifference = hasActual && !selectedPoint?.actualIsPartial
+    ? Math.abs(Number(selectedPoint.actualSales) - Number(selectedPoint.predictedSales))
+    : null;
 
   return (
     <div className="p-3 rounded-4 bg-dark border border-secondary">
@@ -64,17 +87,17 @@ const ActualVsPredictedChart = ({ series = [], report = null }) => {
           <span className="badge bg-info text-dark">
             Next 7d Forecast: {formatInrCompact(report.next7DaysPredictedRevenue || 0)}
           </span>
-          {report.accuracyPercent > 0 && (
-            <span className="badge bg-success bg-opacity-75 text-white">
-              Accuracy: {report.accuracyPercent}%
+          {report.accuracyPercent !== null && report.accuracyPercent !== undefined && Number(report.accuracyPercent) > 0 && (
+            <span className={`badge ${accuracyBadgeClass} bg-opacity-75`} title="Measured against actual sales on the completed historical forecast days.">
+              Forecast accuracy: {report.accuracyPercent}%
             </span>
           )}
-          <span className="badge bg-secondary">
-            Avg Error: {formatInrCompact(report.maeRupees || 0)}/day
+          <span className="badge bg-secondary" title={`Mean absolute sales difference across ${report.evaluatedDays || 0} completed backtest days. Zero-sales days are included; today's partial sales are excluded.`}>
+            Avg daily forecast error: {formatInrCompact(report.maeRupees || 0)}
           </span>
         </div>
       )}
-
+      <div className="chart-selection-hint"><i className="bi bi-cursor" aria-hidden="true" /> Select any dot to inspect its sales values.</div>
       <div className="w-100 overflow-x-auto">
         <svg viewBox={`0 0 ${width} ${height}`} className="w-100" style={{ minWidth: "460px", maxHeight: "220px" }}>
           {[0, 0.5, 1].map((ratio) => {
@@ -134,13 +157,37 @@ const ActualVsPredictedChart = ({ series = [], report = null }) => {
             const showLabel = i % 3 === 0 || i === series.length - 1;
             return (
               <g key={p.date || i}>
-                <circle cx={cx} cy={yFor(p.predictedSales)} r="3" fill="#38bdf8">
+                <circle
+                  className={`chart-point-hit-area ${selectedIndex === i ? "selected" : ""}`}
+                  cx={cx}
+                  cy={yFor(p.predictedSales)}
+                  r="9"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${p.date}: predicted sales ${formatInrExact(p.predictedSales)}. Select for details.`}
+                  onClick={() => selectPoint(i)}
+                  onKeyDown={(event) => selectPointFromKeyboard(event, i)}
+                />
+                <circle cx={cx} cy={yFor(p.predictedSales)} r="3.4" fill="#38bdf8" className="chart-point-visible">
                   <title>{`${p.date}: Predicted ${formatInrExact(p.predictedSales)}`}</title>
                 </circle>
                 {p.actualSales !== null && p.actualSales !== undefined && (
-                  <circle cx={cx} cy={yFor(p.actualSales)} r="3.4" fill="#f59e0b">
+                  <>
+                    <circle
+                      className={`chart-point-hit-area ${selectedIndex === i ? "selected" : ""}`}
+                      cx={cx}
+                      cy={yFor(p.actualSales)}
+                      r="9"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${p.date}: actual sales ${formatInrExact(p.actualSales)}${p.actualIsPartial ? " so far" : ""}. Select for details.`}
+                      onClick={() => selectPoint(i)}
+                      onKeyDown={(event) => selectPointFromKeyboard(event, i)}
+                    />
+                    <circle cx={cx} cy={yFor(p.actualSales)} r="3.8" fill="#f59e0b" className="chart-point-visible">
                     <title>{`${p.date}: Actual ${formatInrExact(p.actualSales)}`}</title>
-                  </circle>
+                    </circle>
+                  </>
                 )}
                 {showLabel && (
                   <text x={cx} y={height - 8} textAnchor="middle" fill="#94a3b8" fontSize="9.5">
@@ -152,6 +199,32 @@ const ActualVsPredictedChart = ({ series = [], report = null }) => {
           })}
         </svg>
       </div>
+
+      {selectedPoint && (
+        <div className="chart-point-detail" aria-live="polite">
+          <div className="chart-point-date">
+            <span>{selectedPoint.type === "FORECAST" ? "FORECAST DATE" : "SELECTED DATE"}</span>
+            <strong>{selectedDate}</strong>
+          </div>
+          <div className="chart-point-value actual">
+            <span>{selectedPoint.actualIsPartial ? "Sales so far" : "Actual sales"}</span>
+            <strong>{hasActual ? formatInrExact(selectedPoint.actualSales) : "Not available yet"}</strong>
+          </div>
+          <div className="chart-point-value predicted">
+            <span>Predicted sales</span>
+            <strong>{formatInrExact(selectedPoint.predictedSales)}</strong>
+          </div>
+          {absoluteDifference !== null && (
+            <div className="chart-point-value difference">
+              <span>Absolute difference</span>
+              <strong>{formatInrExact(absoluteDifference)}</strong>
+            </div>
+          )}
+          <button type="button" className="chart-point-clear" onClick={() => setSelectedIndex(null)} aria-label="Close point details">
+            <i className="bi bi-x-lg" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

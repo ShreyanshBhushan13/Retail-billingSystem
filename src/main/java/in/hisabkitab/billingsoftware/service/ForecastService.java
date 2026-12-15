@@ -241,7 +241,7 @@ public class ForecastService {
         response.put("accuracyHistoryDays", historySpanDays);
         response.put("accuracyMethod", "21-day rolling holdout WAPE across three weekly windows; requires 56 days of history, 14 sales days, and 20 evaluated units");
         response.put("itemAccuracyMethod", "Per-item 21-day rolling holdout WAPE; requires 56 days of store history, item sales on at least 4 historical days, and at least 5 held-out units across 2 or more days");
-        response.put("modelMethod", "Holt's Double Exponential Smoothing + Day-of-Week Seasonality competed against 7/14/28/56-day & recency models");
+        response.put("modelMethod", "Ridge Regression ML (Lag-1, Lag-7, Rolling Means & Weekday Features) evaluated against Holt's Double Exponential Smoothing + Day-of-Week Seasonality baseline");
         response.put("actualVsPredictedSeries", revenueBundle.series());
         response.put("revenueForecastReport", revenueBundle.report());
         response.put("language", targetLang);
@@ -299,18 +299,54 @@ public class ForecastService {
     private RevenueForecastBundle buildRevenueForecastSeries(double[] dailyRevenue, LocalDate historyStart, LocalDate today) {
         int totalDays = dailyRevenue.length; // 90 days ending at today (index 89)
         int backtestWindow = 14;
-        int startIdx = Math.max(7, totalDays - backtestWindow);
+        // Keep today's partial sales visible in the chart, but score only the
+        // preceding 14 complete calendar days against the one-day-ahead forecast.
+        int startIdx = Math.max(7, totalDays - backtestWindow - 1);
 
-        List<Map<String, Object>> series = new ArrayList<>();
-        double sumAbsError = 0.0;
+        List<Double> baselineSeriesPreds = new ArrayList<>();
+        List<Double> mlSeriesPreds = new ArrayList<>();
+        double baselineAbsError = 0.0;
+        double mlAbsError = 0.0;
         double sumActual = 0.0;
-        double sumPctError = 0.0;
+        double baselinePctError = 0.0;
+        double mlPctError = 0.0;
         int nonZeroActualDays = 0;
         int evaluatedDays = 0;
+        int mlTrainedDays = 0;
 
         for (int i = startIdx; i < totalDays; i++) {
             double actual = roundTwo(dailyRevenue[i]);
-            double predicted = roundTwo(Math.max(0.0, holtSeasonalPredictDay(dailyRevenue, i, 1)));
+            double baselinePred = roundTwo(Math.max(0.0, holtSeasonalPredictDay(dailyRevenue, i, 1)));
+            Double mlRaw = ridgePredictDay(dailyRevenue, i, 1);
+            boolean hasMl = mlRaw != null;
+            double mlPred = hasMl ? roundTwo(Math.max(0.0, mlRaw)) : baselinePred;
+
+            baselineSeriesPreds.add(baselinePred);
+            mlSeriesPreds.add(mlPred);
+
+            if (i < totalDays - 1) {
+                baselineAbsError += Math.abs(actual - baselinePred);
+                mlAbsError += Math.abs(actual - mlPred);
+                sumActual += actual;
+                evaluatedDays++;
+                if (hasMl) mlTrainedDays++;
+                if (actual > 0.0) {
+                    baselinePctError += Math.abs(actual - baselinePred) / actual;
+                    mlPctError += Math.abs(actual - mlPred) / actual;
+                    nonZeroActualDays++;
+                }
+            }
+        }
+
+        double baselineMae = evaluatedDays > 0 ? roundTwo(baselineAbsError / evaluatedDays) : 0.0;
+        double mlMae = evaluatedDays > 0 ? roundTwo(mlAbsError / evaluatedDays) : 0.0;
+        boolean useMl = mlTrainedDays >= 3 && mlMae <= baselineMae;
+
+        List<Map<String, Object>> series = new ArrayList<>();
+        for (int offset = 0; offset < totalDays - startIdx; offset++) {
+            int i = startIdx + offset;
+            double actual = roundTwo(dailyRevenue[i]);
+            double predicted = useMl ? mlSeriesPreds.get(offset) : baselineSeriesPreds.get(offset);
             LocalDate date = historyStart.plusDays(i);
 
             Map<String, Object> point = new LinkedHashMap<>();
@@ -318,24 +354,20 @@ public class ForecastService {
             point.put("label", date.getDayOfMonth() + "/" + date.getMonthValue());
             point.put("actualSales", actual);
             point.put("predictedSales", predicted);
+            point.put("baselinePredictedSales", baselineSeriesPreds.get(offset));
+            point.put("mlPredictedSales", mlSeriesPreds.get(offset));
             point.put("type", "HISTORY");
+            point.put("actualIsPartial", i == totalDays - 1);
             series.add(point);
-
-            if (actual > 0.0 || predicted > 0.0) {
-                sumAbsError += Math.abs(actual - predicted);
-                sumActual += actual;
-                evaluatedDays++;
-            }
-            if (actual > 0.0) {
-                double denom = (actual + predicted) / 2.0;
-                sumPctError += denom > 0.0 ? Math.abs(actual - predicted) / denom : 0.0;
-                nonZeroActualDays++;
-            }
         }
 
+        RidgeModel futureMlModel = trainRidgeModel(dailyRevenue, totalDays);
         double next7Total = 0.0;
         for (int h = 1; h <= 7; h++) {
-            double predicted = roundTwo(Math.max(0.0, holtSeasonalPredictDay(dailyRevenue, totalDays, h)));
+            double baselinePred = roundTwo(Math.max(0.0, holtSeasonalPredictDay(dailyRevenue, totalDays, h)));
+            Double mlRaw = futureMlModel != null ? predictWithRidge(futureMlModel, dailyRevenue, totalDays, h) : null;
+            double mlPred = mlRaw != null ? roundTwo(Math.max(0.0, mlRaw)) : baselinePred;
+            double predicted = useMl ? mlPred : baselinePred;
             next7Total += predicted;
             LocalDate futureDate = today.plusDays(h);
 
@@ -344,18 +376,38 @@ public class ForecastService {
             point.put("label", futureDate.getDayOfMonth() + "/" + futureDate.getMonthValue());
             point.put("actualSales", null);
             point.put("predictedSales", predicted);
+            point.put("baselinePredictedSales", baselinePred);
+            point.put("mlPredictedSales", mlPred);
             point.put("type", "FORECAST");
             series.add(point);
         }
 
-        double mae = evaluatedDays > 0 ? roundTwo(sumAbsError / evaluatedDays) : 0.0;
-        Double mape = nonZeroActualDays >= 3 ? roundOne((sumPctError / nonZeroActualDays) * 100.0) : null;
+        double selectedAbsError = useMl ? mlAbsError : baselineAbsError;
+        double selectedPctError = useMl ? mlPctError : baselinePctError;
+        double mae = useMl ? mlMae : baselineMae;
+        Double mape = nonZeroActualDays >= 3 ? roundOne((selectedPctError / nonZeroActualDays) * 100.0) : null;
+        Double baselineAccuracy = sumActual > 0.0
+                ? roundOne(Math.max(0.0, Math.min(100.0, (1.0 - (baselineAbsError / sumActual)) * 100.0)))
+                : null;
+        Double mlAccuracy = sumActual > 0.0 && mlTrainedDays >= 3
+                ? roundOne(Math.max(0.0, Math.min(100.0, (1.0 - (mlAbsError / sumActual)) * 100.0)))
+                : null;
         Double wapeAccuracy = sumActual > 0.0
-                ? roundOne(Math.max(0.0, Math.min(100.0, (1.0 - (sumAbsError / sumActual)) * 100.0)))
+                ? roundOne(Math.max(0.0, Math.min(100.0, (1.0 - (selectedAbsError / sumActual)) * 100.0)))
                 : null;
 
         Map<String, Object> report = new LinkedHashMap<>();
-        report.put("modelName", "Holt's Linear Trend + Day-of-Week Seasonality");
+        report.put("modelName", useMl
+                ? "Ridge Regression ML (Lag + Calendar Features)"
+                : "Holt's Linear Trend + Day-of-Week Seasonality (Baseline)");
+        report.put("selectedModel", useMl ? "ML_RIDGE" : "BASELINE_HOLT");
+        report.put("baselineModelName", "Holt's Linear Trend + Day-of-Week Seasonality");
+        report.put("baselineMaeRupees", baselineMae);
+        report.put("baselineAccuracyPercent", baselineAccuracy);
+        report.put("mlModelName", "Ridge Regression (Lag-1, Lag-7, Rolling Means & Weekday Features)");
+        report.put("mlMaeRupees", mlTrainedDays >= 3 ? mlMae : null);
+        report.put("mlAccuracyPercent", mlAccuracy);
+        report.put("mlEvaluatedDays", mlTrainedDays);
         report.put("evaluatedDays", evaluatedDays);
         report.put("actualDaysWithSales", nonZeroActualDays);
         report.put("maeRupees", mae);
@@ -364,6 +416,162 @@ public class ForecastService {
         report.put("next7DaysPredictedRevenue", roundTwo(next7Total));
         report.put("last14DaysActualRevenue", roundTwo(sumActual));
         return new RevenueForecastBundle(series, report);
+    }
+
+    private record RidgeModel(double[] weights, double[] means, double[] stds, double recentMean, double maxObserved) {}
+
+    static Double ridgePredictDay(double[] series, int trainEndExclusive, int horizonDays) {
+        RidgeModel model = trainRidgeModel(series, trainEndExclusive);
+        if (model == null) return null;
+        return predictWithRidge(model, series, trainEndExclusive, horizonDays);
+    }
+
+    private static RidgeModel trainRidgeModel(double[] series, int trainEndExclusive) {
+        int end = Math.max(0, Math.min(trainEndExclusive, series.length));
+        if (end == series.length && end > 1 && series[end - 1] == 0.0) {
+            end -= 1;
+        }
+        int firstNonZero = -1;
+        double maxObserved = 0.0;
+        for (int i = 0; i < end; i++) {
+            if (series[i] > 0.0 && firstNonZero == -1) firstNonZero = i;
+            if (series[i] > maxObserved) maxObserved = series[i];
+        }
+        if (firstNonZero == -1) return null;
+
+        int sampleStart = Math.max(firstNonZero + 7, 14);
+        int sampleCount = end - sampleStart;
+        if (sampleCount < 10) return null;
+
+        int numFeatures = 8; // bias + lag1, lag7, mean7, mean14, sinDow, cosDow, isWeekend
+        double[][] rawX = new double[sampleCount][numFeatures];
+        double[] y = new double[sampleCount];
+        for (int s = 0; s < sampleCount; s++) {
+            int idx = sampleStart + s;
+            rawX[s] = buildFeatureVector(series, idx);
+            y[s] = series[idx];
+        }
+
+        double[] means = new double[numFeatures];
+        double[] stds = new double[numFeatures];
+        stds[0] = 1.0;
+        for (int f = 1; f < numFeatures; f++) {
+            double sum = 0.0;
+            for (int s = 0; s < sampleCount; s++) sum += rawX[s][f];
+            means[f] = sum / sampleCount;
+            double var = 0.0;
+            for (int s = 0; s < sampleCount; s++) {
+                double d = rawX[s][f] - means[f];
+                var += d * d;
+            }
+            double sd = Math.sqrt(var / sampleCount);
+            stds[f] = sd < 1e-6 ? 1.0 : sd;
+        }
+
+        double[][] xtx = new double[numFeatures][numFeatures];
+        double[] xty = new double[numFeatures];
+        for (int s = 0; s < sampleCount; s++) {
+            double[] x = new double[numFeatures];
+            x[0] = 1.0;
+            for (int f = 1; f < numFeatures; f++) {
+                x[f] = (rawX[s][f] - means[f]) / stds[f];
+            }
+            for (int r = 0; r < numFeatures; r++) {
+                xty[r] += x[r] * y[s];
+                for (int c = 0; c < numFeatures; c++) {
+                    xtx[r][c] += x[r] * x[c];
+                }
+            }
+        }
+        // L2 regularization (Ridge penalty)
+        xtx[0][0] += 1e-6;
+        for (int f = 1; f < numFeatures; f++) {
+            xtx[f][f] += 1.0;
+        }
+        double[] weights = solveLinearSystem(xtx, xty);
+        if (weights == null) return null;
+
+        double recentSum = 0.0;
+        int recentStart = Math.max(firstNonZero, end - 14);
+        int recentDays = Math.max(1, end - recentStart);
+        for (int i = recentStart; i < end; i++) recentSum += series[i];
+        return new RidgeModel(weights, means, stds, recentSum / recentDays, maxObserved);
+    }
+
+    private static Double predictWithRidge(RidgeModel model, double[] series, int trainEndExclusive, int horizonDays) {
+        if (horizonDays <= 0) return 0.0;
+        int end = Math.max(0, Math.min(trainEndExclusive, series.length));
+        if (end == series.length && end > 1 && series[end - 1] == 0.0) {
+            end -= 1;
+        }
+        if (end < 14) return null;
+
+        double[] buffer = new double[end + horizonDays];
+        System.arraycopy(series, 0, buffer, 0, end);
+        for (int h = 1; h <= horizonDays; h++) {
+            int idx = end + h - 1;
+            double[] raw = buildFeatureVector(buffer, idx);
+            double pred = model.weights()[0];
+            for (int f = 1; f < raw.length; f++) {
+                pred += model.weights()[f] * ((raw[f] - model.means()[f]) / model.stds()[f]);
+            }
+            double floor = model.recentMean() * 0.25;
+            double ceiling = Math.max(model.recentMean() * 3.0, model.maxObserved() * 1.5);
+            buffer[idx] = Math.max(floor, Math.min(ceiling, pred));
+        }
+        return Math.max(0.0, buffer[end + horizonDays - 1]);
+    }
+
+    private static double[] buildFeatureVector(double[] series, int idx) {
+        double lag1 = idx >= 1 ? series[idx - 1] : 0.0;
+        double lag7 = idx >= 7 ? series[idx - 7] : lag1;
+        double mean7 = windowMean(series, idx, 7);
+        double mean14 = windowMean(series, idx, 14);
+        int dow = idx % 7;
+        double angle = (2.0 * Math.PI * dow) / 7.0;
+        double isWeekend = (dow == 5 || dow == 6) ? 1.0 : 0.0;
+        return new double[]{1.0, lag1, lag7, mean7, mean14, Math.sin(angle), Math.cos(angle), isWeekend};
+    }
+
+    private static double windowMean(double[] series, int endExclusive, int window) {
+        int start = Math.max(0, endExclusive - window);
+        int count = endExclusive - start;
+        if (count <= 0) return 0.0;
+        double sum = 0.0;
+        for (int i = start; i < endExclusive; i++) sum += series[i];
+        return sum / count;
+    }
+
+    private static double[] solveLinearSystem(double[][] a, double[] b) {
+        int n = b.length;
+        double[][] m = new double[n][n + 1];
+        for (int i = 0; i < n; i++) {
+            System.arraycopy(a[i], 0, m[i], 0, n);
+            m[i][n] = b[i];
+        }
+        for (int col = 0; col < n; col++) {
+            int pivot = col;
+            for (int row = col + 1; row < n; row++) {
+                if (Math.abs(m[row][col]) > Math.abs(m[pivot][col])) pivot = row;
+            }
+            if (Math.abs(m[pivot][col]) < 1e-10) return null;
+            double[] tmp = m[col];
+            m[col] = m[pivot];
+            m[pivot] = tmp;
+
+            double diag = m[col][col];
+            for (int c = col; c <= n; c++) m[col][c] /= diag;
+            for (int row = 0; row < n; row++) {
+                if (row == col) continue;
+                double factor = m[row][col];
+                for (int c = col; c <= n; c++) {
+                    m[row][c] -= factor * m[col][c];
+                }
+            }
+        }
+        double[] x = new double[n];
+        for (int i = 0; i < n; i++) x[i] = m[i][n];
+        return x;
     }
 
     /**
