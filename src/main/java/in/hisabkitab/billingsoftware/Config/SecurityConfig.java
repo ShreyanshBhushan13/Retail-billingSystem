@@ -96,7 +96,10 @@ public class SecurityConfig {
                         Arrays.stream(allowedOrigins.split(","))
                                 .map(String::trim)
                                 .filter(s -> !s.isEmpty()),
-                        java.util.stream.Stream.of("http://localhost:*", "http://127.0.0.1:*"))
+                        java.util.stream.Stream.of(
+                                "http://localhost:*",
+                                "http://127.0.0.1:*",
+                                "https://hisabkitab*.vercel.app"))
                 .distinct()
                 .toList();
         config.setAllowedOriginPatterns(originPatterns);
