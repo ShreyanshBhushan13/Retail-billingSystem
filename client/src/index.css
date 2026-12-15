@@ -9,6 +9,13 @@
 body {
   font-family: 'Outfit', sans-serif;
   background-color: #212529;
+  overflow-x: hidden;
+}
+
+@media (max-width: 767.98px) {
+  .table-responsive {
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 .bg-dark::placeholder,

@@ -423,6 +423,10 @@ const CardSummary = ({
     }
 
     const rzpKey = razorpayOrder.keyId || AppConstants.RAZORPAY_KEY_ID;
+    if (!rzpKey) {
+      toast.error("Razorpay key is not configured for this environment.");
+      return;
+    }
     const options = {
       key: rzpKey,
       amount: razorpayOrder.amount,

@@ -186,3 +186,28 @@
   font-size: 0.72rem;
   text-align: center;
 }
+
+@media (max-width: 991.98px) {
+  .navbar {
+    padding-inline: 10px !important;
+  }
+
+  .navbar-collapse {
+    padding-top: 10px;
+    margin-top: 8px;
+    border-top: 1px solid #2b3035;
+  }
+
+  .navbar-nav {
+    gap: 4px;
+  }
+
+  .nav-link {
+    padding: 0.62rem 0.75rem !important;
+    font-size: 0.84rem;
+  }
+
+  .yt-notif-menu {
+    max-width: calc(100vw - 24px);
+  }
+}

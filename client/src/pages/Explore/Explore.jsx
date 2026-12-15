@@ -10,6 +10,8 @@ import { findItemBySku } from "../../service/ItemService";
 import { parseVoiceCart } from "../../service/AiService";
 import { fetchCurrentShift } from "../../service/ShiftService";
 import ShiftDrawerModal from "../../components/ShiftDrawerModal/ShiftDrawerModal";
+import { useViewportMode } from "../../util/useViewportMode";
+import { formatInrExact } from "../../util/formatCurrency";
 import toast from "react-hot-toast";
 
 const CHECKOUT_RESERVED_HEIGHT = 220 + 32 + 24;
@@ -391,6 +393,14 @@ const Explore = () => {
 
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [activeShift, setActiveShift] = useState(null);
+  const { isMobile } = useViewportMode();
+  const [mobilePane, setMobilePane] = useState("catalog");
+
+  const mobileCartCount = cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const mobileCartTotal = cartItems.reduce(
+    (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0),
+    0,
+  );
 
   useEffect(() => {
     fetchCurrentShift().then((res) => setActiveShift(res.data || null)).catch(() => {});
@@ -398,7 +408,7 @@ const Explore = () => {
 
   return (
     <div
-      className={`explore-container text-light${isDraggingColumns ? " is-resizing-columns" : ""}`}
+      className={`explore-container text-light${isDraggingColumns ? " is-resizing-columns" : ""}${isMobile ? ` is-mobile-pos is-mobile-${mobilePane}` : ""}`}
       ref={workspaceRef}
       style={{ "--pos-left-ratio": columnRatio }}
     >
@@ -734,6 +744,29 @@ const Explore = () => {
         onClose={() => setShiftModalOpen(false)}
         onShiftChange={setActiveShift}
       />
+      {isMobile && (
+        <nav className="mobile-pos-bar" aria-label="Switch POS view">
+          <button
+            type="button"
+            className={`mobile-pos-tab${mobilePane === "catalog" ? " active" : ""}`}
+            onClick={() => setMobilePane("catalog")}
+          >
+            <i className="bi bi-grid-fill" aria-hidden="true" />
+            <span>Catalog</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-pos-tab${mobilePane === "cart" ? " active" : ""}`}
+            onClick={() => setMobilePane("cart")}
+          >
+            <i className="bi bi-cart3" aria-hidden="true" />
+            <span>Cart ({mobileCartCount})</span>
+            {mobileCartCount > 0 && (
+              <strong className="mobile-pos-total">{formatInrExact(mobileCartTotal)}</strong>
+            )}
+          </button>
+        </nav>
+      )}
     </div>
   );
 };
