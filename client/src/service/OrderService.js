@@ -37,7 +37,7 @@ export const reconcileOfflinePayment = async (order, paymentReference) => {
 };
 
 export const sendOrderReceipt = async (orderId) => {
-  return await apiClient.post(`/orders/${encodeURIComponent(orderId)}/email-receipt`);
+  return await apiClient.post(`/orders/${encodeURIComponent(orderId)}/email-receipt`, null, { timeout: 10000 });
 };
 
 export const deleteOrder = async (orderId) => {
@@ -73,5 +73,5 @@ export const summarizeOrders = async (language = "English", filters = {}) => {
   if (filters.toDate) {
     payload.toDate = filters.toDate;
   }
-  return await apiClient.post("/orders/summarize", payload);
+  return await apiClient.post("/orders/summarize", payload, { timeout: 15000 });
 };

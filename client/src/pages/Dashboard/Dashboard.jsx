@@ -40,33 +40,43 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
+    let active = true;
+
     const loadCore = async () => {
       try {
-        const [dashRes, aiRes, fcRes] = await Promise.allSettled([
-          fetchDashboardData(),
-          fetchAiStatus(),
-          fetchDemandForecast(false, aiLang),
-        ]);
-        if (dashRes.status === "fulfilled") {
-          setData(dashRes.value.data);
-        } else {
-          toast.error("Unable to load dashboard data");
-        }
-        if (aiRes.status === "fulfilled") {
-          setAiConfigured(Boolean(aiRes.value.data?.configured));
-        }
-        if (fcRes.status === "fulfilled") {
-          setMlForecast(fcRes.value.data);
+        const dashRes = await fetchDashboardData();
+        if (active) {
+          setData(dashRes.data);
         }
       } catch (error) {
         console.error(error);
-        toast.error("Unable to view dashboard data");
+        if (active) {
+          toast.error("Unable to load dashboard data");
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
     loadCore();
+
+    fetchAiStatus()
+      .then((res) => {
+        if (active) setAiConfigured(Boolean(res.data?.configured));
+      })
+      .catch(() => {});
+
+    fetchDemandForecast(false, aiLang)
+      .then((res) => {
+        if (active) setMlForecast(res.data);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [aiLang]);
 
   const handleGenerateRestock = async () => {

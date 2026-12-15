@@ -5,7 +5,7 @@ export const fetchAiStatus = async () => {
 };
 
 export const askStoreCopilot = async (question, language = "English") => {
-  return await apiClient.post("/ai/ask", { question, language });
+  return await apiClient.post("/ai/ask", { question, language }, { timeout: 15000 });
 };
 
 export const sendMultimodalChat = async (
@@ -25,11 +25,11 @@ export const sendMultimodalChat = async (
     formData.append("history", history.trim());
   }
   formData.append("language", language || "English");
-  return await apiClient.post("/ai/chat", formData);
+  return await apiClient.post("/ai/chat", formData, { timeout: 15000 });
 };
 
 export const generateRestockPlan = async (language = "English") => {
-  return await apiClient.post("/ai/restock-plan", { language });
+  return await apiClient.post("/ai/restock-plan", { language }, { timeout: 15000 });
 };
 
 export const fetchDemandForecast = async (force = false, language = "English") => {
@@ -37,13 +37,13 @@ export const fetchDemandForecast = async (force = false, language = "English") =
   if (force) {
     params.force = true;
   }
-  return await apiClient.get("/ai/forecast", { params });
+  return await apiClient.get("/ai/forecast", { params, timeout: 15000 });
 };
 
-export const fetchAiAnomalies = async () => apiClient.get("/ai/anomalies");
+export const fetchAiAnomalies = async () => apiClient.get("/ai/anomalies", { timeout: 12000 });
 
 export const parseVoiceCart = async (transcript, language = "English") =>
-  apiClient.post("/ai/voice-cart", { transcript, language });
+  apiClient.post("/ai/voice-cart", { transcript, language }, { timeout: 12000 });
 
 export const scanSupplierInvoice = async (file) => {
   const formData = new FormData();

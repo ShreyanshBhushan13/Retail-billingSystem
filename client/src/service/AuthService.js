@@ -20,7 +20,7 @@ export const registerStoreWithEmail = async (data) =>
   apiClient.post("/auth/signup/email", data);
 
 export const requestAppPasswordReset = async (email) =>
-  apiClient.post("/auth/password-reset/request", { email }, { timeout: 35000 });
+  apiClient.post("/auth/password-reset/request", { email }, { timeout: 12000 });
 
 export const resetAppPasswordWithOtp = async (data) =>
   apiClient.post("/auth/password-reset/confirm", data);
