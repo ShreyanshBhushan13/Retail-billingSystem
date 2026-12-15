@@ -321,11 +321,14 @@ public class ForecastService {
             point.put("type", "HISTORY");
             series.add(point);
 
-            sumAbsError += Math.abs(actual - predicted);
-            sumActual += actual;
-            evaluatedDays++;
+            if (actual > 0.0 || predicted > 0.0) {
+                sumAbsError += Math.abs(actual - predicted);
+                sumActual += actual;
+                evaluatedDays++;
+            }
             if (actual > 0.0) {
-                sumPctError += Math.abs(actual - predicted) / actual;
+                double denom = (actual + predicted) / 2.0;
+                sumPctError += denom > 0.0 ? Math.abs(actual - predicted) / denom : 0.0;
                 nonZeroActualDays++;
             }
         }
@@ -369,6 +372,10 @@ public class ForecastService {
     static double holtSeasonalPredictDay(double[] series, int trainEndExclusive, int horizonDays) {
         int end = Math.max(0, Math.min(trainEndExclusive, series.length));
         if (end == 0) return 0.0;
+        // Do not treat an in-progress today (0 sales so far) as a drop to zero
+        if (end == series.length && end > 1 && series[end - 1] == 0.0) {
+            end -= 1;
+        }
 
         int firstNonZero = -1;
         for (int i = 0; i < end; i++) {
@@ -379,7 +386,15 @@ public class ForecastService {
         }
         if (firstNonZero == -1) return 0.0;
 
-        // Compute day-of-week seasonal indices (clipped to [0.5, 1.8] to avoid noisy spikes)
+        double recentSum = 0.0;
+        int recentStart = Math.max(firstNonZero, end - 14);
+        int recentDays = Math.max(1, end - recentStart);
+        for (int i = recentStart; i < end; i++) {
+            recentSum += series[i];
+        }
+        double recentMean = recentSum / recentDays;
+
+        // Compute day-of-week seasonal indices (clipped to [0.65, 1.5])
         double[] dowSum = new double[7];
         int[] dowCount = new int[7];
         double overallSum = 0.0;
@@ -396,25 +411,27 @@ public class ForecastService {
         for (int d = 0; d < 7; d++) {
             if (overallMean > 0.0 && dowCount[d] >= 2) {
                 double raw = (dowSum[d] / dowCount[d]) / overallMean;
-                seasonal[d] = Math.max(0.5, Math.min(1.8, raw));
+                seasonal[d] = Math.max(0.65, Math.min(1.5, raw));
             } else {
                 seasonal[d] = 1.0;
             }
         }
 
-        // Holt's linear trend on deseasonalized series
-        double alpha = 0.35;
-        double beta = 0.15;
+        // Holt's linear trend on deseasonalized series with damped negative trend
+        double alpha = 0.30;
+        double beta = 0.12;
         double level = series[firstNonZero] / seasonal[firstNonZero % 7];
         double trend = 0.0;
         for (int i = firstNonZero + 1; i < end; i++) {
             double deseasonalized = series[i] / seasonal[i % 7];
             double prevLevel = level;
-            level = alpha * deseasonalized + (1.0 - alpha) * (level + trend);
+            level = alpha * deseasonalized + (1.0 - alpha) * Math.max(0.0, level + trend);
             trend = beta * (level - prevLevel) + (1.0 - beta) * trend;
+            trend = Math.max(-0.08 * level, Math.min(0.15 * level, trend));
         }
-        // Dampen trend for stability on sparse retail data
-        double dampedForecastBase = Math.max(0.0, level + Math.min(7, horizonDays) * 0.5 * trend);
+        double rawForecast = level + Math.min(7, horizonDays) * 0.35 * trend;
+        double floorBase = recentMean * 0.35;
+        double dampedForecastBase = Math.max(floorBase, rawForecast);
         int targetDow = (end - 1 + horizonDays) % 7;
         return Math.max(0.0, dampedForecastBase * seasonal[targetDow]);
     }

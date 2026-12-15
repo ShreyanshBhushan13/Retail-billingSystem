@@ -159,9 +159,6 @@ const DemandForecast = () => {
                     </div>
                   )}
                 </div>
-                <div className="small text-secondary mt-2">
-                  Model: {forecast.modelMethod}
-                </div>
               </div>
             </div>
           </section>
@@ -173,10 +170,10 @@ const DemandForecast = () => {
               <div>
                 <h5 className="mb-0 text-light fw-bold">
                   <i className="bi bi-people me-2 text-warning"></i>
-                  Customer Segmentation (RFM + K-Means)
+                  Customer Segments
                 </h5>
                 <div className="small text-secondary">
-                  {segments.method} • {segments.totalCustomers} repeat/identified customer(s)
+                  {segments.totalCustomers} customer(s)
                 </div>
               </div>
             </div>

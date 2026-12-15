@@ -44,11 +44,8 @@ const ActualVsPredictedChart = ({ series = [], report = null }) => {
         <div>
           <h6 className="mb-0 text-light fw-bold">
             <i className="bi bi-activity me-2 text-info"></i>
-            Actual vs ML Predicted Sales
+            Actual vs Predicted Sales
           </h6>
-          <div className="text-secondary" style={{ fontSize: "0.74rem" }}>
-            {report?.modelName || "Holt's Linear Trend + Day-of-Week Seasonality"}
-          </div>
         </div>
         <div className="d-flex flex-wrap align-items-center gap-2 small">
           <span className="d-inline-flex align-items-center gap-1 text-warning">
@@ -64,21 +61,16 @@ const ActualVsPredictedChart = ({ series = [], report = null }) => {
 
       {report && (
         <div className="d-flex flex-wrap gap-2 mb-2">
-          {report.accuracyPercent != null && (
+          <span className="badge bg-info text-dark">
+            Next 7d Forecast: {formatInrCompact(report.next7DaysPredictedRevenue || 0)}
+          </span>
+          {report.accuracyPercent > 0 && (
             <span className="badge bg-success bg-opacity-75 text-white">
               Accuracy: {report.accuracyPercent}%
             </span>
           )}
-          {report.mapePercent != null && (
-            <span className="badge bg-secondary">
-              MAPE: {report.mapePercent}%
-            </span>
-          )}
           <span className="badge bg-secondary">
-            MAE: {formatInrCompact(report.maeRupees || 0)}/day
-          </span>
-          <span className="badge bg-info text-dark">
-            Next 7d Forecast: {formatInrCompact(report.next7DaysPredictedRevenue || 0)}
+            Avg Error: {formatInrCompact(report.maeRupees || 0)}/day
           </span>
         </div>
       )}
