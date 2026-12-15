@@ -85,10 +85,27 @@ const App = () => {
     <div>
       {!isAuthPage && <Menubar />}
       <Toaster
-        position="top-right"
+        position="top-center"
+        containerStyle={{ zIndex: 2000 }}
         toastOptions={{
-          duration: 1800,
-          error: { duration: 2800 },
+          duration: 2400,
+          style: {
+            background: "#1e293b",
+            color: "#f8fafc",
+            border: "1px solid rgba(148, 163, 184, 0.28)",
+            borderRadius: "12px",
+            padding: "10px 14px",
+            boxShadow: "0 14px 36px rgba(0, 0, 0, 0.35)",
+            fontSize: "0.88rem",
+            maxWidth: "420px",
+          },
+          success: {
+            iconTheme: { primary: "#22c55e", secondary: "#0f172a" },
+          },
+          error: {
+            duration: 3400,
+            iconTheme: { primary: "#ef4444", secondary: "#0f172a" },
+          },
         }}
       />
       <RouteErrorBoundary>

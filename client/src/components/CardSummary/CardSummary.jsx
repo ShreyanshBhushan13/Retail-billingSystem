@@ -139,18 +139,20 @@ const CardSummary = ({
     window.print();
   };
 
-  const emailReceiptInBackground = (orderId, receiptEmail = customerEmail) => {
+  const emailReceiptInBackground = (orderId, receiptEmail = customerEmail, { notifyOnError = false } = {}) => {
     if (!orderId || !receiptEmail) return;
     setReceiptEmailStatus("sending");
     sendOrderReceipt(orderId)
       .then(() => {
         setReceiptEmailStatus("sent");
         const recipient = receiptEmail.includes("@") ? receiptEmail : `${receiptEmail}@gmail.com`;
-        toast.success(`Receipt sent to ${recipient}`);
+        toast.success(`Receipt emailed to ${recipient}`);
       })
       .catch((error) => {
         setReceiptEmailStatus("failed");
-        toast.error(error.response?.data?.message || "Bill completed, but the receipt email could not be sent.");
+        if (notifyOnError) {
+          toast.error(error.response?.data?.message || "Could not send the receipt email right now. Please print the receipt or try again.");
+        }
       });
   };
 
@@ -777,7 +779,7 @@ const CardSummary = ({
           orderDetails={orderDetails}
           onClose={() => setShowPopup(false)}
           onPrint={handlePrintReceipt}
-          onEmailReceipt={() => emailReceiptInBackground(orderDetails.orderId, orderDetails.customerEmail)}
+          onEmailReceipt={() => emailReceiptInBackground(orderDetails.orderId, orderDetails.customerEmail, { notifyOnError: true })}
           emailStatus={receiptEmailStatus}
         />
       )}
