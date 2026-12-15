@@ -1,6 +1,11 @@
 # HisabKitab — Multi-Store AI Retail Billing & POS
 
-A full-stack, multi-store **Retail Billing & POS SaaS Application** built with **Spring Boot 3.2.5 (Java 17+)**, **React 19 (Vite)**, **MySQL / H2**, **Razorpay UPI**, and **Google Gemini AI**.
+A full-stack, multi-store **Retail Billing & POS SaaS Application** built with **Spring Boot 3.2.5 (Java 17+)**, **React 19 (Vite)**, **MySQL / TiDB Cloud**, **Razorpay UPI**, and **Google Gemini AI**.
+
+## Live Deployment
+- **Frontend (Vercel):** https://hisabkitab-pos.vercel.app
+- **Backend API (Render):** https://hisabkitab-backend-pwgj.onrender.com *(free-tier instance may take ~30–50s to wake up on first request)*
+- **Database:** Managed MySQL-compatible **TiDB Cloud** (`billing_app`)
 
 ---
 
