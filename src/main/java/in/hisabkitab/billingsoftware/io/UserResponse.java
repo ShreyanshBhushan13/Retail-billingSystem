@@ -24,4 +24,5 @@ public class UserResponse {
     private String shopName;
     private String shopType;
     private String recoveryCode;
+    private boolean existingAccount;
 }

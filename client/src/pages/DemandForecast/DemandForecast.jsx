@@ -2,12 +2,16 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppContext } from "../../context/AppContext";
 import { fetchDemandForecast } from "../../service/AiService";
+import { fetchCustomerSegments } from "../../service/CustomerService";
+import ActualVsPredictedChart from "../../components/ActualVsPredictedChart/ActualVsPredictedChart";
+import { formatInrExact } from "../../util/formatCurrency";
 import "./DemandForecast.css";
 
 const DemandForecast = () => {
   const { languageMeta, auth } = useContext(AppContext);
   const aiLang = languageMeta?.aiName || "English";
   const [forecast, setForecast] = useState(null);
+  const [segments, setSegments] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -19,8 +23,12 @@ const DemandForecast = () => {
     setError("");
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const response = await fetchDemandForecast(force, aiLang);
+        const [response, segRes] = await Promise.all([
+          fetchDemandForecast(force, aiLang),
+          fetchCustomerSegments().catch(() => ({ data: null })),
+        ]);
         setForecast(response.data);
+        if (segRes?.data) setSegments(segRes.data);
         setLoading(false);
         return;
       } catch (requestError) {
@@ -124,6 +132,96 @@ const DemandForecast = () => {
             <div><span>Completed bills checked · 90 days</span><strong>{loading && !forecast ? "—" : completedOrders}</strong></div>
           </article>
         </section>}
+
+        {forecast && (
+          <section className="row g-3 mb-3">
+            <div className="col-lg-8">
+              <ActualVsPredictedChart
+                series={forecast.actualVsPredictedSeries || []}
+                report={forecast.revenueForecastReport || null}
+              />
+            </div>
+            <div className="col-lg-4">
+              <div className="p-3 rounded-4 bg-dark border border-warning h-100 d-flex flex-column justify-content-between">
+                <div>
+                  <h6 className="text-warning fw-bold mb-2">
+                    <i className="bi bi-stars me-1"></i>
+                    AI Forecast Explanation
+                  </h6>
+                  <ul className="small text-light ps-3 mb-2">
+                    {(forecast.marketInsights?.nextHotItems || []).map((line, i) => (
+                      <li key={i} className="mb-1">{line}</li>
+                    ))}
+                  </ul>
+                  {forecast.marketInsights?.pricingAndStockAction && (
+                    <div className="p-2 rounded bg-warning bg-opacity-10 border border-warning small text-warning">
+                      <strong>Action:</strong> {forecast.marketInsights.pricingAndStockAction}
+                    </div>
+                  )}
+                </div>
+                <div className="small text-secondary mt-2">
+                  Model: {forecast.modelMethod}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {segments && (
+          <section className="p-3 rounded-4 bg-dark border border-secondary mb-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 className="mb-0 text-light fw-bold">
+                  <i className="bi bi-people me-2 text-warning"></i>
+                  Customer Segmentation (RFM + K-Means)
+                </h5>
+                <div className="small text-secondary">
+                  {segments.method} • {segments.totalCustomers} repeat/identified customer(s)
+                </div>
+              </div>
+            </div>
+            <div className="row g-2 mb-3">
+              {(segments.segmentSummary || []).map((seg) => (
+                <div key={seg.segment} className="col-6 col-md-3">
+                  <div className="p-2 rounded-3 bg-secondary bg-opacity-10 border border-secondary h-100">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <span className="fw-bold text-warning small">{seg.segment}</span>
+                      <span className="badge bg-dark border border-secondary">{seg.count}</span>
+                    </div>
+                    <div className="small text-light mt-1">{formatInrExact(seg.totalSpend || 0)}</div>
+                    <div className="text-secondary mt-1" style={{ fontSize: "0.7rem" }}>{seg.action}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {(segments.customers || []).length > 0 && (
+              <div className="table-responsive" style={{ maxHeight: "220px" }}>
+                <table className="table table-dark table-sm align-middle mb-0 small">
+                  <thead>
+                    <tr className="text-secondary">
+                      <th>Customer</th>
+                      <th>Segment</th>
+                      <th>Recency</th>
+                      <th>Orders</th>
+                      <th className="text-end">Total Spend</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {segments.customers.slice(0, 12).map((c, idx) => (
+                      <tr key={`${c.phone}-${idx}`}>
+                        <td>{c.name} {c.phone ? <span className="text-secondary">({c.phone})</span> : ""}</td>
+                        <td><span className="badge bg-warning text-dark">{c.segment}</span></td>
+                        <td>{c.recencyDays}d ago</td>
+                        <td>{c.frequency}</td>
+                        <td className="text-end">{formatInrExact(c.monetary)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
 
         {(forecast || loading) && <section className="forecast-products-panel">
           <div className="forecast-products-heading">

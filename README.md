@@ -8,6 +8,7 @@ A full-stack, multi-store **Retail Billing & POS SaaS Application** built with *
 
 ### 1. Multi-Store Tenant Architecture & Access Control
 - **Store Registration & Isolation:** Every store gets its own `storeId`, `storeCode`, shop name, shop type, logo, contact details, catalog, categories, orders, customers, promos, loyalty rules, and audit logs.
+- **Inter-Store Stock Transfers:** Admins can request a transfer, destination admins approve and map products, source admins dispatch, and destination admins record partial or complete receipts. Dispatch and receipt update each store's stock ledger and preserve batch, expiry, and purchase-cost details.
 - **Role-Based Access (`ADMIN` / `CASHIER`):** Store Admins create and manage Cashier accounts, reset cashier passwords, toggle access, and receive real-time **Store Notifications** when cashiers sign in or stock runs low.
 - **Store Recovery Code:** Admins can generate a Store Recovery Code in **Manage → Settings** and use it on the Login screen to reset a forgotten admin password safely.
 
@@ -17,6 +18,7 @@ A full-stack, multi-store **Retail Billing & POS SaaS Application** built with *
 - **Server-Side Pricing & Item-Wise GST:** Authoritative backend calculation for item GST rates (`0%`, `5%`, `12%`, `18%`, `28%`), promo discounts, loyalty redemption, and grand totals.
 - **Payment Modes:** **Cash** (with tendered & change calculator), **UPI (Razorpay)** with QR/verification & webhook support, and **Split (Cash + UPI)**.
 - **Hold / Park Bill & Shortcuts:** Park multiple active carts at the counter; keyboard shortcuts `F2` (Search/SKU), `F8` (Cash), `F9` (UPI).
+- **Offline Cash Queue:** Cash bills can be recorded locally during an outage, then synced with a stable client order reference when connectivity returns. The POS shows pending, synced, and rejected-for-review bills; stock is revalidated by the server on sync.
 - **Archive, Restore & Permanent Delete:** Archiving categories or items preserves historical bills and stock logs, with options to **Restore** or **Delete permanently** from the Archive tab.
 - **Custom & AI Catalog Media:** Upload photos from PC or generate descriptions and product/category visuals with AI (with smart category/item-matched SVG fallbacks).
 

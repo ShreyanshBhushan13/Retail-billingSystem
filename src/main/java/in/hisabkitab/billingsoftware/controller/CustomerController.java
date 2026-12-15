@@ -1,6 +1,7 @@
 package in.hisabkitab.billingsoftware.controller;
 
 import in.hisabkitab.billingsoftware.io.CustomerResponse;
+import in.hisabkitab.billingsoftware.service.CustomerSegmentationService;
 import in.hisabkitab.billingsoftware.service.CustomerService;
 import in.hisabkitab.billingsoftware.service.OrderService;
 import in.hisabkitab.billingsoftware.util.IndianMobileNumber;
@@ -18,6 +19,7 @@ import java.util.Map;
 public class CustomerController {
     private final CustomerService customerService;
     private final OrderService orderService;
+    private final CustomerSegmentationService customerSegmentationService;
 
     @GetMapping("/lookup")
     public ResponseEntity<CustomerResponse> lookupByPhone(@RequestParam String phone) {
@@ -29,6 +31,11 @@ public class CustomerController {
     @GetMapping("/top")
     public List<CustomerResponse> getTopCustomers() {
         return customerService.getTopCustomers();
+    }
+
+    @GetMapping("/segments")
+    public Map<String, Object> getCustomerSegments() {
+        return customerSegmentationService.segmentStoreCustomers();
     }
 
     @GetMapping("/{phone}/orders")

@@ -19,6 +19,8 @@ public class PaymentDetails {
     private String razorpayOrderId;
     private String razorpayPaymentId;
     private String razorpaySignature;
+    @jakarta.persistence.Column(name = "manual_payment_reference", length = 120)
+    private String manualPaymentReference;
     @Enumerated(EnumType.STRING)
     private PaymentStatus status;
     private Double cashAmount;

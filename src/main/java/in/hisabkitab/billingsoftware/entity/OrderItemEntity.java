@@ -30,8 +30,7 @@ public class OrderItemEntity {
     private String unitLabel;
     private Integer packMultiplier;
 
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
-    @JoinColumn(name = "order_item_id")
+    @OneToMany(mappedBy = "orderItem", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<OrderItemLotAllocationEntity> lotAllocations = new ArrayList<>();
 }

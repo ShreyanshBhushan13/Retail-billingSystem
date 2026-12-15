@@ -8,8 +8,10 @@ import { formatInrChartLabel, formatInrCompact, formatInrExact } from "../../uti
 import { fetchDashboardData } from "../../service/Dashboard";
 import {
   fetchAiStatus,
+  fetchDemandForecast,
   generateRestockPlan,
 } from "../../service/AiService";
+import ActualVsPredictedChart from "../../components/ActualVsPredictedChart/ActualVsPredictedChart";
 import AiChatbot from "../../components/AiChatbot/AiChatbot";
 import toast from "react-hot-toast";
 
@@ -24,6 +26,7 @@ const Dashboard = () => {
   const [restockLoading, setRestockLoading] = useState(false);
   const [salesView, setSalesView] = useState("days");
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [mlForecast, setMlForecast] = useState(null);
 
   const handleYearChange = async (yr) => {
     const numYear = Number(yr);
@@ -39,9 +42,10 @@ const Dashboard = () => {
   useEffect(() => {
     const loadCore = async () => {
       try {
-        const [dashRes, aiRes] = await Promise.allSettled([
+        const [dashRes, aiRes, fcRes] = await Promise.allSettled([
           fetchDashboardData(),
           fetchAiStatus(),
+          fetchDemandForecast(false, aiLang),
         ]);
         if (dashRes.status === "fulfilled") {
           setData(dashRes.value.data);
@@ -50,6 +54,9 @@ const Dashboard = () => {
         }
         if (aiRes.status === "fulfilled") {
           setAiConfigured(Boolean(aiRes.value.data?.configured));
+        }
+        if (fcRes.status === "fulfilled") {
+          setMlForecast(fcRes.value.data);
         }
       } catch (error) {
         console.error(error);
@@ -60,7 +67,7 @@ const Dashboard = () => {
     };
 
     loadCore();
-  }, []);
+  }, [aiLang]);
 
   const handleGenerateRestock = async () => {
     setRestockLoading(true);
@@ -363,6 +370,15 @@ const Dashboard = () => {
             </div>
           </div>
         </div>
+
+        {mlForecast?.actualVsPredictedSeries && (
+          <div className="mb-4">
+            <ActualVsPredictedChart
+              series={mlForecast.actualVsPredictedSeries}
+              report={mlForecast.revenueForecastReport}
+            />
+          </div>
+        )}
 
         {/* Multimodal AI Chatbot + Low Stock Row */}
         <div className="row g-3 mb-4">

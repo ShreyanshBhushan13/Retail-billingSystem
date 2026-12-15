@@ -109,7 +109,9 @@ const UsersList = ({ users, setUsers }) => {
       setCashierOtpCooldown(0);
       setCashierVerificationCode("");
       setShowCashierPassword(false);
-      toast.success(t("cashier_created"));
+      toast.success(response.data.existingAccount
+        ? "Existing email added to this store with its own role, access, and app password."
+        : t("cashier_created"));
     } catch (error) {
       toast.error(error.response?.data?.message || t("cashier_create_error"));
     } finally {

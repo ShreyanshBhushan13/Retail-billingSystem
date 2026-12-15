@@ -9,8 +9,10 @@ const ManageCategory = lazy(() => import("./pages/ManageCategory/ManageCategory.
 const ManageUsers = lazy(() => import("./pages/ManageUsers/ManageUsers.jsx"));
 const ManageItems = lazy(() => import("./pages/ManageItems/ManageItems.jsx"));
 const ManagePromos = lazy(() => import("./pages/ManagePromos/ManagePromos.jsx"));
+const StockTransfers = lazy(() => import("./pages/StockTransfers/StockTransfers.jsx"));
 const ManageSettings = lazy(() => import("./pages/ManageSettings/ManageSettings.jsx"));
 const Explore = lazy(() => import("./pages/Explore/Explore.jsx"));
+const OfflineBills = lazy(() => import("./pages/OfflineBills/OfflineBills.jsx"));
 const Login = lazy(() => import("./pages/Login/Login.jsx"));
 const SignUp = lazy(() => import("./pages/SignUp/SignUp.jsx"));
 const OrderHistory = lazy(() => import("./pages/OrderHistory/OrderHistory.jsx"));
@@ -108,6 +110,10 @@ const App = () => {
           path="/forecast"
           element={<ProtectedRoute element={<DemandForecast />} allowedRoles={["ROLE_USER", "ROLE_ADMIN"]} />}
         />
+        <Route
+          path="/offline-bills"
+          element={<ProtectedRoute element={<OfflineBills />} allowedRoles={["ROLE_USER", "ROLE_ADMIN"]} />}
+        />
         {/* Admin only routes */}
         <Route
           path="/category"
@@ -124,6 +130,10 @@ const App = () => {
         <Route
           path="/promos"
           element={<ProtectedRoute element={<ManagePromos />} allowedRoles={["ROLE_ADMIN"]} />}
+        />
+        <Route
+          path="/stock-transfers"
+          element={<ProtectedRoute element={<StockTransfers />} allowedRoles={["ROLE_ADMIN"]} />}
         />
         <Route
           path="/settings"

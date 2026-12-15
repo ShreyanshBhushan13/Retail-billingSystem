@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "tbl_orders", indexes = {
+@Table(name = "tbl_orders", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_orders_store_client_ref", columnNames = {"store_id", "client_order_ref"})
+}, indexes = {
         @Index(name = "idx_orders_store_created", columnList = "store_id, created_at")
 })
 @Data

@@ -24,6 +24,10 @@ public final class StoreContext {
         return (id == null || id.isBlank()) ? DEFAULT_STORE_ID : id;
     }
 
+    public static String getActiveStoreId() {
+        return CURRENT_STORE_ID.get();
+    }
+
     public static void clear() {
         CURRENT_STORE_ID.remove();
     }

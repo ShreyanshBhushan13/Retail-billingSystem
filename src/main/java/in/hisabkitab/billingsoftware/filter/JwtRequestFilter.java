@@ -54,15 +54,14 @@ public class JwtRequestFilter extends OncePerRequestFilter {
             if (email != null &&
                     SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                UserDetails userDetails =
-                        appUserDetailsService.loadUserByUsername(email);
+                String storeId = jwtUtil.extractStoreId(jwt);
+                UserDetails userDetails = storeId == null || storeId.isBlank()
+                        ? appUserDetailsService.loadUserByUsername(email)
+                        : appUserDetailsService.loadUserByUsernameAndStoreId(email, storeId);
 
                 if (userDetails.isEnabled() && jwtUtil.validateToken(jwt, userDetails)
-                        && jwtUtil.extractAuthVersion(jwt) == appUserDetailsService.loadAuthVersion(email)) {
-                    String storeId = jwtUtil.extractStoreId(jwt);
-                    if (storeId == null || storeId.isBlank()) {
-                        storeId = appUserDetailsService.loadStoreId(email);
-                    }
+                        && jwtUtil.extractAuthVersion(jwt) == appUserDetailsService.loadAuthVersion(email, storeId)) {
+                    if (storeId == null || storeId.isBlank()) storeId = appUserDetailsService.loadStoreId(email);
                     StoreContext.setStoreId(storeId);
 
                     UsernamePasswordAuthenticationToken authenticationToken =

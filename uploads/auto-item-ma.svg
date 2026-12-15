@@ -7,5 +7,5 @@
   </defs>
   <rect width="64" height="64" rx="14" fill="url(#g)"/>
   <circle cx='32' cy='26' r='14' fill='#fbbf24' opacity='0.18' stroke='#fbbf24' stroke-width='2'/><text x='32' y='31' text-anchor='middle' fill='#ffffff' font-family='Arial,sans-serif' font-size='14' font-weight='bold'>MA</text>
-  <text x="32" y="58" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="7" font-weight="bold" opacity="0.92">MANFORCES</text>
+  <text x="32" y="58" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="7" font-weight="bold" opacity="0.92">MANFORCE</text>
 </svg>

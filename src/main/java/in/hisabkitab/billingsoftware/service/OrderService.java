@@ -13,6 +13,7 @@ import java.util.Map;
 
 public interface OrderService {
     OrderResponse createOrder(OrderRequest request);
+    OrderResponse reconcileOfflinePayment(OrderRequest request, String paymentReference);
     void deleteOrder(String orderId);
     OrderResponse refundOrder(String orderId, String reason);
     OrderResponse verifyPayment(PaymentVerificationRequest request);

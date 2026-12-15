@@ -11,3 +11,7 @@ export const fetchTopCustomers = async () => {
 export const fetchCustomerLedger = async (phone) => {
   return await apiClient.get(`/customers/${encodeURIComponent(phone)}/orders`);
 };
+
+export const fetchCustomerSegments = async () => {
+  return await apiClient.get("/customers/segments");
+};

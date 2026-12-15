@@ -55,7 +55,7 @@ const getNotificationMeta = (item) => {
 };
 
 const Menubar = () => {
-  const { setAuthData, auth, currentUser, setCurrentUser, storeSettings, language, setLanguage, itemsData, refreshCatalog, t } = useContext(AppContext);
+  const { setAuthData, auth, currentUser, setCurrentUser, storeSettings, language, setLanguage, itemsData, refreshCatalog, pendingOfflineOrders, t } = useContext(AppContext);
   const [restockingItemId, setRestockingItemId] = useState(null);
   const [anomalyNotifications, setAnomalyNotifications] = useState([]);
   const [cashierLoginNotifications, setCashierLoginNotifications] = useState([]);
@@ -265,6 +265,7 @@ const Menubar = () => {
                 <li><Link className="dropdown-item" to="/items?view=reports"><i className="bi bi-bar-chart-line me-2 text-warning" aria-hidden="true"></i>{t("nav_inventory_reports")}</Link></li>
                 <li><Link className="dropdown-item" to="/category">{t("nav_categories")}</Link></li>
                 <li><Link className="dropdown-item" to="/promos">{t("nav_promos")}</Link></li>
+                <li><Link className="dropdown-item" to="/stock-transfers"><i className="bi bi-arrow-left-right me-2 text-info" aria-hidden="true" />Stock transfers</Link></li>
                 <li><Link className="dropdown-item" to="/users">{t("nav_users")}</Link></li>
                 <li><hr className="dropdown-divider border-secondary" /></li>
                 <li><Link className="dropdown-item" to="/settings">{t("nav_settings")}</Link></li>
@@ -280,6 +281,17 @@ const Menubar = () => {
           <li className="nav-item">
             <Link className={`nav-link ${isActive("/forecast") ? "fw-bold text-warning bg-warning bg-opacity-10" : ""}`} to="/forecast">
               <i className="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>{t("nav_forecast")}
+            </Link>
+          </li>
+          <li className="nav-item">
+            <Link
+              className={`nav-link ${isActive("/offline-bills") ? "fw-bold text-warning bg-warning bg-opacity-10" : ""}`}
+              to="/offline-bills"
+              aria-label={`Offline bills${pendingOfflineOrders.length ? `, ${pendingOfflineOrders.length} pending` : ""}`}
+              title="Sync and review offline bills"
+            >
+              <i className="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Offline bills
+              {pendingOfflineOrders.length > 0 && <span className="badge rounded-pill text-bg-warning ms-1">{pendingOfflineOrders.length}</span>}
             </Link>
           </li>
         </ul>

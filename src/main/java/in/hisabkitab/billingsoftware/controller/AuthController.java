@@ -18,11 +18,9 @@ import in.hisabkitab.billingsoftware.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -36,7 +34,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class AuthController {
-    private final AuthenticationManager authenticationManager;
     private final AppUserDetailsService appUserDetailsService;
     private final UserService userService;
     private final StoreSettingsService storeSettingsService;
@@ -44,20 +41,43 @@ public class AuthController {
     private final JwtUtil jwtUtil;
     private final GoogleIdentityService googleIdentityService;
     private final AccountActivityEmailService accountActivityEmailService;
+    private final PasswordEncoder passwordEncoder;
 
 
     @PostMapping("/login")
     public AuthResponse login(@RequestBody AuthRequest request) throws Exception {
-
-        authenticate(request.getEmail(), request.getPassword());
-
-        final UserDetails userDetails =
-                appUserDetailsService.loadUserByUsername(request.getEmail());
-
-        final String role = userService.getUserRole(userDetails.getUsername());
-        final String storeId = userService.getUserStoreId(userDetails.getUsername());
+        String loginId = request.getEmail() == null ? "" : request.getEmail().trim();
+        String storeId = (request.getStoreCode() == null || request.getStoreCode().isBlank())
+                ? null : storeSettingsService.resolveStoreIdByCodeOrId(request.getStoreCode());
+        if (storeId == null) {
+            try {
+                storeId = appUserDetailsService.findStoreIdForCredentials(loginId, request.getPassword(), passwordEncoder);
+            } catch (IllegalStateException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+            } catch (UsernameNotFoundException exception) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email/User ID or password is incorrect");
+            }
+        }
+        UserDetails userDetails;
+        try {
+            userDetails = appUserDetailsService.loadUserByUsernameAndStoreId(loginId, storeId);
+        } catch (UsernameNotFoundException exception) {
+            if (exception.getMessage() != null && exception.getMessage().contains("store code")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+            }
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email/User ID or password is incorrect");
+        }
+        if (!userDetails.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Account is not active. Ask your administrator to grant access.");
+        }
+        if (request.getPassword() == null || !passwordEncoder.matches(request.getPassword(), userDetails.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email/User ID or password is incorrect");
+        }
+        storeId = appUserDetailsService.loadStoreIdForAccount(loginId, storeId);
+        final String role = appUserDetailsService.loadRole(loginId, storeId);
         final String jwtToken = jwtUtil.generateToken(userDetails, storeId,
-                userService.getAuthVersion(userDetails.getUsername()));
+                appUserDetailsService.loadAuthVersion(loginId, storeId));
         final StoreSettingsEntity store = storeSettingsService.getSettingsForStore(storeId);
         if ("ROLE_USER".equals(role)) {
             try {
@@ -164,17 +184,6 @@ public class AuthController {
         String nextRecoveryCode = userService.resetAdminPasswordWithRecoveryCode(
                 body.get("email"), body.get("recoveryCode"), body.get("newPassword"));
         return Map.of("recoveryCode", nextRecoveryCode);
-    }
-
-    private void authenticate(String email, String password) {
-        try{
-            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email,password));
-        } catch (DisabledException e) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Account is not active. Ask your administrator to grant access.");
-        } catch (BadCredentialsException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email/User ID or password is incorrect");
-        }
     }
 
 }

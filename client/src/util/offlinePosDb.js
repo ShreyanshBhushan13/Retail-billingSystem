@@ -1,7 +1,8 @@
 const DB_NAME = "hisabkitab_offline_pos";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_CATALOG = "catalog_cache";
 const STORE_ORDERS = "pending_orders";
+const STORE_SYNCED_ORDERS = "synced_orders";
 
 function openDb() {
   if (typeof indexedDB === "undefined") {
@@ -16,6 +17,9 @@ function openDb() {
       }
       if (!db.objectStoreNames.contains(STORE_ORDERS)) {
         db.createObjectStore(STORE_ORDERS, { keyPath: "offlineRef" });
+      }
+      if (!db.objectStoreNames.contains(STORE_SYNCED_ORDERS)) {
+        db.createObjectStore(STORE_SYNCED_ORDERS, { keyPath: "offlineRef" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -64,11 +68,104 @@ export async function enqueueOfflineOrder(entry) {
   }
   await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_ORDERS, "readwrite");
-    tx.objectStore(STORE_ORDERS).put(entry);
+      tx.objectStore(STORE_ORDERS).put({ ...entry, status: "PENDING", attempts: 0 });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
   return entry;
+}
+
+export async function markOfflineOrderNeedsReview(entry, reason) {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_ORDERS, "readwrite");
+    const store = tx.objectStore(STORE_ORDERS);
+    const request = store.get(entry.offlineRef);
+    request.onsuccess = () => {
+      if (request.result) store.put({
+        ...request.result,
+        status: "NEEDS_REVIEW",
+        attempts: (request.result.attempts || 0) + 1,
+        lastError: reason || "The server rejected this bill",
+        lastAttemptAt: new Date().toISOString(),
+      });
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function markOfflineOrderSynced(entry, serverOrderId) {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_ORDERS, STORE_SYNCED_ORDERS], "readwrite");
+    const pending = tx.objectStore(STORE_ORDERS);
+    const request = pending.get(entry.offlineRef);
+    request.onsuccess = () => {
+      const stored = request.result || entry;
+      const syncedStore = tx.objectStore(STORE_SYNCED_ORDERS);
+      syncedStore.put({
+        ...stored,
+        status: "SYNCED",
+        serverOrderId: serverOrderId || null,
+        syncedAt: new Date().toISOString(),
+      });
+      const historyRequest = syncedStore.getAll();
+      historyRequest.onsuccess = () => {
+        const oldestFirst = (historyRequest.result || []).sort((left, right) =>
+          (left.syncedAt || "").localeCompare(right.syncedAt || ""));
+        oldestFirst.slice(0, Math.max(0, oldestFirst.length - 100))
+          .forEach((oldEntry) => syncedStore.delete(oldEntry.offlineRef));
+      };
+      pending.delete(entry.offlineRef);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function archiveReviewedOfflineOrder(entry, status, details = {}) {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_ORDERS, STORE_SYNCED_ORDERS], "readwrite");
+    const pending = tx.objectStore(STORE_ORDERS);
+    const request = pending.get(entry.offlineRef);
+    request.onsuccess = () => {
+      const stored = request.result || entry;
+      const reviewedAt = new Date().toISOString();
+      tx.objectStore(STORE_SYNCED_ORDERS).put({
+        ...stored,
+        ...details,
+        status,
+        reviewedAt,
+        syncedAt: reviewedAt,
+      });
+      pending.delete(entry.offlineRef);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function listRecentlySyncedOrders(storeId, limit = 10) {
+  try {
+    const db = await openDb();
+    if (!db) return [];
+    const all = await new Promise((resolve) => {
+      const tx = db.transaction(STORE_SYNCED_ORDERS, "readonly");
+      const request = tx.objectStore(STORE_SYNCED_ORDERS).getAll();
+      request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+      request.onerror = () => resolve([]);
+    });
+    return all.filter((entry) => !storeId || entry.storeId === storeId)
+      .sort((left, right) => (right.syncedAt || "").localeCompare(left.syncedAt || ""))
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
 }
 
 export async function listOfflineOrders(storeId) {

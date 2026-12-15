@@ -42,6 +42,13 @@ public class InventoryLotService {
     @Transactional
     public List<OrderItemLotAllocationEntity> allocateFefo(String storeId, ItemEntity item, int quantity,
                                                             int aggregateStockBefore, String reference) {
+        return allocateFefo(storeId, item, quantity, aggregateStockBefore, reference, "SALE");
+    }
+
+    @Transactional
+    public List<OrderItemLotAllocationEntity> allocateFefo(String storeId, ItemEntity item, int quantity,
+                                                            int aggregateStockBefore, String reference,
+                                                            String movementType) {
         List<InventoryLotEntity> lots = lotRepository.findAvailableForUpdate(storeId, item.getItemId(), LocalDate.now());
         // Older/imported rows may predate lot tracking. Convert their aggregate balance once,
         // while the caller holds the item row lock, then apply normal FEFO allocation.
@@ -74,7 +81,7 @@ public class InventoryLotService {
             lot.setQuantity(beforeLot - taken);
             lotRepository.save(lot);
             allocations.add(OrderItemLotAllocationEntity.builder().inventoryLotId(lot.getId()).quantity(taken).build());
-            stockMovementService.recordForStoreAndLot(storeId, item.getItemId(), item.getName(), "SALE",
+            stockMovementService.recordForStoreAndLot(storeId, item.getItemId(), item.getName(), movementType,
                     -taken, aggregateAfter, aggregateAfter - taken, reference, lot.getId(), lot.getBatchNumber());
             aggregateAfter -= taken;
             remaining -= taken;

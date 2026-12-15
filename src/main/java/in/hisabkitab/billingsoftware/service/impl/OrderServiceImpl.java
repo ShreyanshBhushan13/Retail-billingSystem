@@ -163,7 +163,7 @@ public class OrderServiceImpl implements OrderService {
             subtotal += lineTotal;
             rawTax += lineTax;
 
-            orderItems.add(OrderItemEntity.builder()
+            OrderItemEntity orderItem = OrderItemEntity.builder()
                     .itemId(item.getItemId())
                     .name(item.getName())
                     .hsnCode(item.getHsnCode())
@@ -175,7 +175,9 @@ public class OrderServiceImpl implements OrderService {
                     .unitLabel(unitLabel)
                     .packMultiplier(unitsPerPack)
                     .lotAllocations(lotAllocations)
-                    .build());
+                    .build();
+            lotAllocations.forEach(allocation -> allocation.setOrderItem(orderItem));
+            orderItems.add(orderItem);
         }
 
         subtotal = roundTwo(subtotal);
@@ -251,6 +253,54 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = convertToResponse(newOrder);
         return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse reconcileOfflinePayment(OrderRequest request, String paymentReference) {
+        if (request == null || request.getClientOrderRef() == null || request.getClientOrderRef().isBlank()) {
+            throw new BusinessException("Offline bill reference is required");
+        }
+        String reference = paymentReference == null ? "" : paymentReference.trim();
+        if (reference.isBlank() || reference.length() > 120) {
+            throw new BusinessException("Enter a valid UPI transaction reference");
+        }
+        PaymentMethod method;
+        try {
+            method = PaymentMethod.valueOf(request.getPaymentMethod().trim().toUpperCase());
+        } catch (Exception ex) {
+            throw new BusinessException("Only UPI or split bills can be manually reconciled");
+        }
+        if (method != PaymentMethod.UPI && method != PaymentMethod.SPLIT) {
+            throw new BusinessException("Only UPI or split bills can be manually reconciled");
+        }
+
+        OrderResponse created = createOrder(request);
+        OrderEntity order = orderEntityRepository.findByOrderIdAndStoreId(created.getOrderId(), StoreContext.getStoreId())
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + created.getOrderId()));
+        PaymentDetails details = order.getPaymentDetails();
+        if (details == null) {
+            throw new BusinessException("Payment details are missing for this bill");
+        }
+        if (details.getStatus() == PaymentDetails.PaymentStatus.COMPLETED) {
+            if (!reference.equals(details.getManualPaymentReference())) {
+                throw new BusinessException("This offline bill has already been reconciled");
+            }
+            return convertToResponse(order);
+        }
+        details.setManualPaymentReference(reference);
+        details.setStatus(PaymentDetails.PaymentStatus.COMPLETED);
+        StoreSettingsEntity store = storeSettingsService.getSettingsForStore(order.getStoreId());
+        int redeemed = order.getLoyaltyPointsRedeemed() != null ? order.getLoyaltyPointsRedeemed() : 0;
+        double orderTotal = order.getGrandTotal() != null ? order.getGrandTotal() : 0.0;
+        int earned = storeSettingsService.calculateEarnedLoyaltyPoints(store, orderTotal);
+        order.setLoyaltyPointsEarned(earned);
+        customerService.upsertAndApplyLoyaltyForStore(
+                order.getStoreId(), order.getCustomerName(), order.getPhoneNumber(), redeemed, earned, orderTotal);
+        order = orderEntityRepository.save(order);
+        auditLogService.log("RECONCILE_OFFLINE_PAYMENT", "ORDER", order.getOrderId(),
+                "Manually confirmed " + method + " payment; reference=" + reference);
+        return convertToResponse(order);
     }
 
     private PaymentDetails buildPaymentDetails(PaymentMethod method, OrderRequest req, double grandTotal) {

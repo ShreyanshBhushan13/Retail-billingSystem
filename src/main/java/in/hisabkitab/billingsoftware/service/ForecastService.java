@@ -70,6 +70,7 @@ public class ForecastService {
         Map<String, Integer> priorUnits = new HashMap<>();
         Map<String, Double> totalRevenue30d = new HashMap<>();
         Map<String, double[]> dailyUnits = new HashMap<>();
+        double[] dailyRevenue = new double[90];
         Set<LocalDate> activeSalesDays = new HashSet<>();
 
         // Market basket co-occurrence counts
@@ -80,6 +81,10 @@ public class ForecastService {
             LocalDate orderDate = order.getCreatedAt().toLocalDate();
             List<OrderItemEntity> orderItems = order.getItems();
             activeSalesDays.add(orderDate);
+            int orderDayIdx = (int) ChronoUnit.DAYS.between(historyStart, orderDate);
+            if (orderDayIdx >= 0 && orderDayIdx < 90 && order.getGrandTotal() != null) {
+                dailyRevenue[orderDayIdx] += order.getGrandTotal();
+            }
 
             for (OrderItemEntity oi : orderItems) {
                 String key = oi.getItemId() != null ? oi.getItemId() : oi.getName();
@@ -226,6 +231,7 @@ public class ForecastService {
                 .toList();
 
         Map<String, Object> aiMarketNarrative = generateMarketNarrative(itemForecasts, marketBundles, accuracyPercent, targetLang);
+        RevenueForecastBundle revenueBundle = buildRevenueForecastSeries(dailyRevenue, historyStart, today);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("forecastAccuracyPercent", accuracyPercent);
@@ -235,7 +241,9 @@ public class ForecastService {
         response.put("accuracyHistoryDays", historySpanDays);
         response.put("accuracyMethod", "21-day rolling holdout WAPE across three weekly windows; requires 56 days of history, 14 sales days, and 20 evaluated units");
         response.put("itemAccuracyMethod", "Per-item 21-day rolling holdout WAPE; requires 56 days of store history, item sales on at least 4 historical days, and at least 5 held-out units across 2 or more days");
-        response.put("modelMethod", "Per-item rolling backtest selection across 7, 14, 28, and 56-day averages plus a recency-weighted blend");
+        response.put("modelMethod", "Holt's Double Exponential Smoothing + Day-of-Week Seasonality competed against 7/14/28/56-day & recency models");
+        response.put("actualVsPredictedSeries", revenueBundle.series());
+        response.put("revenueForecastReport", revenueBundle.report());
         response.put("language", targetLang);
         response.put("evaluatedOrders90d", completedOrders.size());
         response.put("evaluatedOrders30d", completedOrders.stream()
@@ -264,7 +272,8 @@ public class ForecastService {
         LAST_14_DAYS(14),
         LAST_28_DAYS(28),
         LAST_56_DAYS(56),
-        RECENCY_WEIGHTED(0);
+        RECENCY_WEIGHTED(0),
+        HOLT_SEASONAL(0);
 
         private final int windowDays;
 
@@ -273,6 +282,9 @@ public class ForecastService {
         }
 
         double dailyRate(double[] demand, int endExclusive) {
+            if (this == HOLT_SEASONAL) {
+                return holtSeasonalAverageNextDays(demand, endExclusive, 7);
+            }
             if (this != RECENCY_WEIGHTED) {
                 return averageDailyDemand(demand, endExclusive, windowDays);
             }
@@ -280,6 +292,140 @@ public class ForecastService {
                     + 0.3 * averageDailyDemand(demand, endExclusive, 28)
                     + 0.2 * averageDailyDemand(demand, endExclusive, 56);
         }
+    }
+
+    private record RevenueForecastBundle(List<Map<String, Object>> series, Map<String, Object> report) {}
+
+    private RevenueForecastBundle buildRevenueForecastSeries(double[] dailyRevenue, LocalDate historyStart, LocalDate today) {
+        int totalDays = dailyRevenue.length; // 90 days ending at today (index 89)
+        int backtestWindow = 14;
+        int startIdx = Math.max(7, totalDays - backtestWindow);
+
+        List<Map<String, Object>> series = new ArrayList<>();
+        double sumAbsError = 0.0;
+        double sumActual = 0.0;
+        double sumPctError = 0.0;
+        int nonZeroActualDays = 0;
+        int evaluatedDays = 0;
+
+        for (int i = startIdx; i < totalDays; i++) {
+            double actual = roundTwo(dailyRevenue[i]);
+            double predicted = roundTwo(Math.max(0.0, holtSeasonalPredictDay(dailyRevenue, i, 1)));
+            LocalDate date = historyStart.plusDays(i);
+
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("date", date.toString());
+            point.put("label", date.getDayOfMonth() + "/" + date.getMonthValue());
+            point.put("actualSales", actual);
+            point.put("predictedSales", predicted);
+            point.put("type", "HISTORY");
+            series.add(point);
+
+            sumAbsError += Math.abs(actual - predicted);
+            sumActual += actual;
+            evaluatedDays++;
+            if (actual > 0.0) {
+                sumPctError += Math.abs(actual - predicted) / actual;
+                nonZeroActualDays++;
+            }
+        }
+
+        double next7Total = 0.0;
+        for (int h = 1; h <= 7; h++) {
+            double predicted = roundTwo(Math.max(0.0, holtSeasonalPredictDay(dailyRevenue, totalDays, h)));
+            next7Total += predicted;
+            LocalDate futureDate = today.plusDays(h);
+
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("date", futureDate.toString());
+            point.put("label", futureDate.getDayOfMonth() + "/" + futureDate.getMonthValue());
+            point.put("actualSales", null);
+            point.put("predictedSales", predicted);
+            point.put("type", "FORECAST");
+            series.add(point);
+        }
+
+        double mae = evaluatedDays > 0 ? roundTwo(sumAbsError / evaluatedDays) : 0.0;
+        Double mape = nonZeroActualDays >= 3 ? roundOne((sumPctError / nonZeroActualDays) * 100.0) : null;
+        Double wapeAccuracy = sumActual > 0.0
+                ? roundOne(Math.max(0.0, Math.min(100.0, (1.0 - (sumAbsError / sumActual)) * 100.0)))
+                : null;
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("modelName", "Holt's Linear Trend + Day-of-Week Seasonality");
+        report.put("evaluatedDays", evaluatedDays);
+        report.put("actualDaysWithSales", nonZeroActualDays);
+        report.put("maeRupees", mae);
+        report.put("mapePercent", mape);
+        report.put("accuracyPercent", wapeAccuracy);
+        report.put("next7DaysPredictedRevenue", roundTwo(next7Total));
+        report.put("last14DaysActualRevenue", roundTwo(sumActual));
+        return new RevenueForecastBundle(series, report);
+    }
+
+    /**
+     * Pure-Java Holt's Double Exponential Smoothing with multiplicative day-of-week seasonality.
+     */
+    static double holtSeasonalPredictDay(double[] series, int trainEndExclusive, int horizonDays) {
+        int end = Math.max(0, Math.min(trainEndExclusive, series.length));
+        if (end == 0) return 0.0;
+
+        int firstNonZero = -1;
+        for (int i = 0; i < end; i++) {
+            if (series[i] > 0.0) {
+                firstNonZero = i;
+                break;
+            }
+        }
+        if (firstNonZero == -1) return 0.0;
+
+        // Compute day-of-week seasonal indices (clipped to [0.5, 1.8] to avoid noisy spikes)
+        double[] dowSum = new double[7];
+        int[] dowCount = new int[7];
+        double overallSum = 0.0;
+        int overallCount = 0;
+        for (int i = firstNonZero; i < end; i++) {
+            int dow = i % 7;
+            dowSum[dow] += series[i];
+            dowCount[dow]++;
+            overallSum += series[i];
+            overallCount++;
+        }
+        double overallMean = overallCount > 0 ? overallSum / overallCount : 0.0;
+        double[] seasonal = new double[7];
+        for (int d = 0; d < 7; d++) {
+            if (overallMean > 0.0 && dowCount[d] >= 2) {
+                double raw = (dowSum[d] / dowCount[d]) / overallMean;
+                seasonal[d] = Math.max(0.5, Math.min(1.8, raw));
+            } else {
+                seasonal[d] = 1.0;
+            }
+        }
+
+        // Holt's linear trend on deseasonalized series
+        double alpha = 0.35;
+        double beta = 0.15;
+        double level = series[firstNonZero] / seasonal[firstNonZero % 7];
+        double trend = 0.0;
+        for (int i = firstNonZero + 1; i < end; i++) {
+            double deseasonalized = series[i] / seasonal[i % 7];
+            double prevLevel = level;
+            level = alpha * deseasonalized + (1.0 - alpha) * (level + trend);
+            trend = beta * (level - prevLevel) + (1.0 - beta) * trend;
+        }
+        // Dampen trend for stability on sparse retail data
+        double dampedForecastBase = Math.max(0.0, level + Math.min(7, horizonDays) * 0.5 * trend);
+        int targetDow = (end - 1 + horizonDays) % 7;
+        return Math.max(0.0, dampedForecastBase * seasonal[targetDow]);
+    }
+
+    static double holtSeasonalAverageNextDays(double[] series, int trainEndExclusive, int horizonDays) {
+        if (horizonDays <= 0) return 0.0;
+        double sum = 0.0;
+        for (int h = 1; h <= horizonDays; h++) {
+            sum += holtSeasonalPredictDay(series, trainEndExclusive, h);
+        }
+        return sum / horizonDays;
     }
 
     private record BacktestResult(double absoluteError, double actualUnits, int saleDays,

@@ -6,11 +6,15 @@ import { fetchPublicStoreSettings, fetchStoreSettings } from "../service/Setting
 import { fetchMyProfile } from "../service/AuthService.js";
 import { getLanguageMeta, translate } from "../i18n/translations.js";
 import { syncOfflineQueue } from "../util/offlineSync.js";
-import { createOrder, sendOrderReceipt } from "../service/OrderService.js";
+import { createOrder, reconcileOfflinePayment, sendOrderReceipt } from "../service/OrderService.js";
 import {
   enqueueOfflineOrder,
+  archiveReviewedOfflineOrder,
   listOfflineOrders,
+  listRecentlySyncedOrders,
   loadCatalogCache,
+  markOfflineOrderNeedsReview,
+  markOfflineOrderSynced,
   removeOfflineOrder,
   saveCatalogCache,
 } from "../util/offlinePosDb.js";
@@ -47,6 +51,7 @@ export const AppContextProvider = (props) => {
   const [authLoading, setAuthLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const [pendingOfflineOrders, setPendingOfflineOrders] = useState([]);
+  const [syncedOfflineOrders, setSyncedOfflineOrders] = useState([]);
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [language, setLanguageState] = useState(() => localStorage.getItem(LANG_KEY) || "en");
 
@@ -153,8 +158,13 @@ export const AppContextProvider = (props) => {
   }, []);
 
   const refreshPendingOfflineOrders = useCallback(async () => {
-    const list = await listOfflineOrders(storeSettings?.storeId || "default");
+    const storeId = storeSettings?.storeId || "default";
+    const [list, synced] = await Promise.all([
+      listOfflineOrders(storeId),
+      listRecentlySyncedOrders(storeId),
+    ]);
     setPendingOfflineOrders(list);
+    setSyncedOfflineOrders(synced);
     return list;
   }, [storeSettings?.storeId]);
 
@@ -162,21 +172,33 @@ export const AppContextProvider = (props) => {
     if (syncingOffline) return 0;
     const queued = await listOfflineOrders(storeSettings?.storeId || "default");
     if (queued.length === 0) return 0;
+    const cashOrders = queued.filter((entry) => entry.payload?.paymentMethod?.toUpperCase() === "CASH");
+    if (cashOrders.length < queued.length) {
+      toast.error("Offline UPI or split bills need manual review; they cannot be synced as paid.");
+    }
+    if (cashOrders.length === 0) {
+      await refreshPendingOfflineOrders();
+      return 0;
+    }
     setSyncingOffline(true);
     let syncedCount = 0;
     try {
-      syncedCount = await syncOfflineQueue(queued, {
+      syncedCount = await syncOfflineQueue(cashOrders, {
         send: (entry) => createOrder(entry.payload),
         remove: removeOfflineOrder,
-        onAccepted: (entry, orderResponse) => {
+        onAccepted: async (entry, orderResponse) => {
+          await markOfflineOrderSynced(entry, orderResponse.data?.orderId);
           if (orderResponse.data?.paymentDetails?.status === "COMPLETED" && entry.payload?.customerEmail) {
             sendOrderReceipt(orderResponse.data.orderId)
               .then(() => toast.success(`Receipt sent to ${entry.payload.customerEmail}`))
               .catch((error) => toast.error(error.response?.data?.message || "Bill synced, but its receipt email could not be sent."));
           }
         },
-        onRejected: (entry, err) => {
+        onRejected: async (entry, err) => {
           // Server rejected this specific queued order (e.g. out of stock); keep for manual review or notify
+          if (err.response?.status >= 400 && err.response?.status < 500) {
+            await markOfflineOrderNeedsReview(entry, err.response?.data?.message || "The server rejected this bill");
+          }
           toast.error(`Offline bill ${entry.offlineRef} failed sync: ${err.response?.data?.message || "Rejected"}`);
         },
       });
@@ -192,9 +214,11 @@ export const AppContextProvider = (props) => {
   }, [syncingOffline, storeSettings?.storeId, refreshCatalog, refreshPendingOfflineOrders]);
 
   const queueOfflineOrder = useCallback(async (payload, receiptPreview) => {
+    const storeId = storeSettings?.storeId || "default";
     const entry = {
-      offlineRef: receiptPreview?.orderId || `OFF-${Date.now()}`,
-      storeId: storeSettings?.storeId || "default",
+      offlineRef: `${storeId}:${payload?.clientOrderRef || globalThis.crypto?.randomUUID?.() || Date.now()}`,
+      displayRef: receiptPreview?.orderId || `OFF-${Date.now()}`,
+      storeId,
       payload,
       receiptPreview,
       createdAt: new Date().toISOString(),
@@ -203,6 +227,23 @@ export const AppContextProvider = (props) => {
     await refreshPendingOfflineOrders();
     return entry;
   }, [storeSettings?.storeId, refreshPendingOfflineOrders]);
+
+  const reviewOfflineOrder = useCallback(async (entry, resolution, paymentReference = "") => {
+    if (!entry) return;
+    if (resolution === "PAID") {
+      const response = await reconcileOfflinePayment(entry.payload, paymentReference);
+      await archiveReviewedOfflineOrder(entry, "MANUALLY_RECONCILED", {
+        serverOrderId: response.data?.orderId,
+        paymentReference: paymentReference.trim(),
+      });
+      toast.success(`Bill recorded as ${response.data?.orderId || "paid"}`);
+    } else {
+      await archiveReviewedOfflineOrder(entry, "VOIDED", { reviewNote: "Reviewed and voided as unpaid" });
+      toast.success("Offline bill voided and removed from the pending queue");
+    }
+    await refreshPendingOfflineOrders();
+    if (resolution === "PAID") await refreshCatalog();
+  }, [refreshPendingOfflineOrders, refreshCatalog]);
 
   useEffect(() => {
     refreshPendingOfflineOrders();
@@ -472,9 +513,11 @@ export const AppContextProvider = (props) => {
     setRedeemPoints,
     isOnline,
     pendingOfflineOrders,
+    syncedOfflineOrders,
     syncingOffline,
     queueOfflineOrder,
     syncOfflineOrders,
+    reviewOfflineOrder,
     parkedBills,
     parkCurrentBill,
     resumeParkedBill,

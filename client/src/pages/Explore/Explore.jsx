@@ -79,10 +79,6 @@ const Explore = () => {
     parkedBills,
     resumeParkedBill,
     discardParkedBill,
-    isOnline,
-    pendingOfflineOrders,
-    syncingOffline,
-    syncOfflineOrders,
     customerName,
     setCustomerName,
     mobileNumber,
@@ -462,22 +458,6 @@ const Explore = () => {
                   <i className="bi bi-cash-coin me-1"></i>
                   {activeShift ? "Shift Open" : "Cash Drawer"}
                 </button>
-                {(!isOnline || pendingOfflineOrders.length > 0) && (
-                  <button
-                    type="button"
-                    className={`btn ${isOnline ? "btn-outline-info" : "btn-outline-danger"}`}
-                    onClick={() => (isOnline ? syncOfflineOrders() : toast("Offline mode active — bills will queue locally"))}
-                    disabled={syncingOffline}
-                    title={isOnline ? "Sync queued offline bills to server" : "Offline mode active"}
-                  >
-                    <i className={`bi ${isOnline ? "bi-cloud-arrow-up" : "bi-wifi-off"} me-1`}></i>
-                    {syncingOffline
-                      ? "Syncing..."
-                      : isOnline
-                      ? `Sync (${pendingOfflineOrders.length})`
-                      : `Offline (${pendingOfflineOrders.length})`}
-                  </button>
-                )}
               </div>
               <span id="catalog-search-help" className="visually-hidden">
                 Scan or type a product name, SKU, or barcode, then press Enter to add an exact match. Press F2 to focus search; Escape clears it.

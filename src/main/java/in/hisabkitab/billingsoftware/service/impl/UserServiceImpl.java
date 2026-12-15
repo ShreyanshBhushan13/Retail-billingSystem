@@ -57,9 +57,6 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponse signUp(SignUpRequest request) {
         String email = normalizeEmail(request.getEmail());
-        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
-            throw new BusinessException("An account with this email already exists");
-        }
         String cleanName = normalizeName(request.getName());
         validatePassword(request.getPassword());
 
@@ -111,6 +108,9 @@ public class UserServiceImpl implements UserService {
         String targetStoreId = (request.getStoreCode() != null && !request.getStoreCode().isBlank())
                 ? storeSettingsService.resolveStoreIdByCodeOrId(request.getStoreCode())
                 : StoreContext.DEFAULT_STORE_ID;
+        if (userRepository.findByEmailIgnoreCaseAndStoreId(email, targetStoreId).isPresent()) {
+            throw new BusinessException("This email already has an account in this store");
+        }
         StoreSettingsEntity targetStore = storeSettingsService.getSettingsForStore(targetStoreId);
 
         boolean hasActiveAdmin = userRepository.countByStoreIdAndRoleAndAccessApprovedTrue(targetStoreId, "ROLE_ADMIN") > 0;
@@ -147,7 +147,10 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse googleAdminAccount(String email) {
-        UserEntity user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
+        UserEntity user = userRepository.findAllByEmailIgnoreCase(normalizeEmail(email)).stream()
+                .filter(account -> "ROLE_ADMIN".equals(account.getRole())
+                        && Boolean.TRUE.equals(account.getAccessApproved()))
+                .findFirst()
                 .orElseThrow(() -> new BusinessException("No owner account is registered for this Google email"));
         if (!"ROLE_ADMIN".equals(user.getRole()) || !Boolean.TRUE.equals(user.getAccessApproved())) {
             throw new BusinessException("This Google account is not an active store administrator");
@@ -185,11 +188,15 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new BusinessException("The code is invalid or has expired"));
         validatePassword(newPassword);
         emailOtpService.verify(normalizeEmail(user.getEmail()), "RESET_PASSWORD", code);
-        user.setPassword(passwordEncoder.encode(newPassword));
-        user.setAuthVersion((user.getAuthVersion() == null ? 0 : user.getAuthVersion()) + 1);
-        userRepository.save(user);
-        auditLogService.logForStore(user.getStoreId(), "APP_PASSWORD_RESET", "USER", user.getUserId(),
-                "Account password reset using email verification");
+        List<UserEntity> accounts = identifier != null && identifier.contains("@")
+                ? userRepository.findAllByEmailIgnoreCase(normalizeEmail(identifier)) : List.of(user);
+        for (UserEntity account : accounts) {
+            account.setPassword(passwordEncoder.encode(newPassword));
+            account.setAuthVersion((account.getAuthVersion() == null ? 0 : account.getAuthVersion()) + 1);
+            userRepository.save(account);
+            auditLogService.logForStore(account.getStoreId(), "APP_PASSWORD_RESET", "USER", account.getUserId(),
+                    "Account password reset using email verification");
+        }
     }
 
     private Optional<UserEntity> findByLoginIdentifier(String identifier) {
@@ -201,16 +208,17 @@ public class UserServiceImpl implements UserService {
             value = normalizeEmail(value);
         }
         String loginIdentifier = value;
-        return userRepository.findByEmailIgnoreCase(loginIdentifier)
-                .or(() -> userRepository.findByUserId(loginIdentifier));
+        List<UserEntity> emailMatches = userRepository.findAllByEmailIgnoreCase(loginIdentifier);
+        if (!emailMatches.isEmpty()) return Optional.of(emailMatches.get(0));
+        return userRepository.findByUserId(loginIdentifier);
     }
 
     @Override
     public void requestCashierEmailVerification(String email) {
         String normalizedEmail = normalizeEmail(email);
         validateGmailAddress(normalizedEmail);
-        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
-            throw new BusinessException("An account with this email already exists");
+        if (userRepository.findByEmailIgnoreCaseAndStoreId(normalizedEmail, StoreContext.getStoreId()).isPresent()) {
+            throw new BusinessException("This email already has access to this store");
         }
         emailOtpService.send(normalizedEmail, "CREATE_CASHIER");
     }
@@ -220,13 +228,15 @@ public class UserServiceImpl implements UserService {
     public UserResponse createCashier(SignUpRequest request) {
         String email = normalizeEmail(request.getEmail());
         validateGmailAddress(email);
-        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
-            throw new BusinessException("An account with this email already exists");
+        String storeId = StoreContext.getStoreId();
+        Optional<UserEntity> existingMembership = userRepository.findByEmailIgnoreCaseAndStoreId(email, storeId);
+        if (existingMembership.isPresent()) {
+            throw new BusinessException("This email already has access to this store");
         }
+        List<UserEntity> existingAccounts = userRepository.findAllByEmailIgnoreCase(email);
+        UserEntity existingAccount = existingAccounts.isEmpty() ? null : existingAccounts.get(0);
         validatePassword(request.getPassword());
         emailOtpService.verify(email, "CREATE_CASHIER", request.getVerificationCode());
-
-        String storeId = StoreContext.getStoreId();
         UserEntity user = UserEntity.builder()
                 .userId(UUID.randomUUID().toString())
                 .storeId(storeId)
@@ -240,16 +250,15 @@ public class UserServiceImpl implements UserService {
         user = userRepository.save(user);
         auditLogService.logForStore(storeId, "CREATE_CASHIER", "USER", user.getUserId(),
                 "Created cashier account for " + email);
-        return convertToResponse(user);
+        UserResponse response = convertToResponse(user);
+        response.setExistingAccount(existingAccount != null);
+        return response;
     }
 
     @Override
     public void requestStoreSignupOtp(String email) {
         String normalizedEmail = normalizeEmail(email);
         validateEmailAddress(normalizedEmail);
-        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
-            throw new BusinessException("An account with this email already exists");
-        }
         emailOtpService.send(normalizedEmail, "REGISTER_STORE");
     }
 
@@ -416,8 +425,16 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserEntity findUser(String loginId) {
-        return userRepository.findByEmailIgnoreCase(loginId)
-                .or(() -> userRepository.findByUserId(loginId))
+        String activeStoreId = StoreContext.getActiveStoreId();
+        if (activeStoreId != null && !activeStoreId.isBlank()) {
+            return userRepository.findByEmailIgnoreCaseAndStoreId(loginId, activeStoreId)
+                    .or(() -> userRepository.findByUserIdAndStoreId(loginId, activeStoreId))
+                    .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
+        }
+        List<UserEntity> matches = userRepository.findAllByEmailIgnoreCase(loginId);
+        if (matches.size() > 1) throw new BusinessException("Enter the store code to select your account");
+        if (matches.size() == 1) return matches.get(0);
+        return userRepository.findByUserId(loginId)
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
     }
 
@@ -504,17 +521,20 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("Store recovery code is required");
         }
         validatePassword(newPassword);
-        UserEntity user = userRepository.findByEmailIgnoreCase(cleanEmail)
-                .orElseThrow(() -> new BusinessException("Invalid email or store recovery code"));
-        if (!"ROLE_ADMIN".equals(user.getRole()) || !Boolean.TRUE.equals(user.getAccessApproved())) {
-            throw new BusinessException("Only an active store administrator can reset via recovery code. Ask your store admin to reset a cashier password.");
-        }
-        StoreSettingsEntity store = storeSettingsService.getSettingsForStore(user.getStoreId());
         String normalizedCode = recoveryCode.trim().toUpperCase(Locale.ROOT);
-        if (store.getRecoveryCodeHash() == null || store.getRecoveryCodeHash().isBlank()
-                || !passwordEncoder.matches(normalizedCode, store.getRecoveryCodeHash())) {
-            throw new BusinessException("Invalid email or store recovery code");
+        UserEntity user = null;
+        StoreSettingsEntity store = null;
+        for (UserEntity candidate : userRepository.findAllByEmailIgnoreCase(cleanEmail)) {
+            if (!"ROLE_ADMIN".equals(candidate.getRole()) || !Boolean.TRUE.equals(candidate.getAccessApproved())) continue;
+            StoreSettingsEntity candidateStore = storeSettingsService.getSettingsForStore(candidate.getStoreId());
+            if (candidateStore.getRecoveryCodeHash() != null
+                    && passwordEncoder.matches(normalizedCode, candidateStore.getRecoveryCodeHash())) {
+                user = candidate;
+                store = candidateStore;
+                break;
+            }
         }
+        if (user == null || store == null) throw new BusinessException("Invalid email or store recovery code");
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setAuthVersion((user.getAuthVersion() == null ? 0 : user.getAuthVersion()) + 1);
         userRepository.save(user);
@@ -627,6 +647,12 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserEntity findByLoginId(String loginId) {
+        String activeStoreId = StoreContext.getActiveStoreId();
+        if (activeStoreId != null && !activeStoreId.isBlank()) {
+            return userRepository.findByEmailIgnoreCaseAndStoreId(loginId, activeStoreId)
+                    .or(() -> userRepository.findByUserIdAndStoreId(loginId, activeStoreId))
+                    .orElseThrow(() -> new UsernameNotFoundException("User not found: " + loginId));
+        }
         return userRepository.findByEmailIgnoreCase(loginId)
                 .or(() -> userRepository.findByUserId(loginId))
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + loginId));

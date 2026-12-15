@@ -244,6 +244,11 @@ const CardSummary = ({
 
   const executeOrderAndPayment = async (paymentMode) => {
     setCashConfirmOpen(false);
+    if (paymentMode !== "cash" && !isOnline) {
+      toast.error("UPI checkout requires an internet connection. No payment was taken; reconnect and retry.");
+      return;
+    }
+
     let splitCash = 0;
     let splitUpi = 0;
     if (paymentMode === "split") {
@@ -296,8 +301,10 @@ const CardSummary = ({
         status: "COMPLETED",
         cashAmount: paymentMode === "split" ? splitCash : paymentMode === "cash" ? grandTotal : 0,
         upiAmount: paymentMode === "split" ? splitUpi : paymentMode === "upi" ? grandTotal : 0,
-        cashTendered: cashTendered !== "" ? Number(cashTendered) : grandTotal,
-        changeReturned: changeToReturn,
+        cashTendered: paymentMode === "cash"
+          ? (cashTendered !== "" ? Number(cashTendered) : grandTotal)
+          : paymentMode === "split" ? splitCash : 0,
+        changeReturned: paymentMode === "cash" ? changeToReturn : 0,
       },
       items: CardItems.map((item) => {
         const hasPack = Boolean(item.packUnit && Number(item.unitsPerPack) > 1);
@@ -335,7 +342,6 @@ const CardSummary = ({
     try {
       const response = await createOrder(orderData);
       savedData = response.data;
-      await refreshCatalog();
 
       if (paymentMode === "cash") {
         toast.success("Cash payment completed");
@@ -343,6 +349,7 @@ const CardSummary = ({
         setOrderDetails(savedData);
         setShowPopup(true);
         clearAll();
+        refreshCatalog().catch((error) => console.error("Failed to refresh catalog after checkout:", error));
       } else {
         const upiChargeAmount = paymentMode === "split" ? splitUpi : savedData.grandTotal;
         const razorpayResponse = await createRazorpayOrder({
@@ -355,26 +362,32 @@ const CardSummary = ({
           razorpayOrder: razorpayResponse.data,
           upiAmount: upiChargeAmount,
         });
+        refreshCatalog().catch((error) => console.error("Failed to refresh catalog after checkout:", error));
       }
     } catch (error) {
       console.error(error);
       if (!error.response) {
-        try {
-          const preview = buildOfflinePreview();
-          await queueOfflineOrder(orderData, preview);
-          toast.success("Network unreachable — bill queued offline for auto-sync");
-          setOrderDetails(preview);
-          setShowPopup(true);
-          clearAll();
-          return;
-        } catch {
-          // fall through to error toast
+        if (paymentMode === "cash" && !savedData) {
+          try {
+            const preview = buildOfflinePreview();
+            await queueOfflineOrder(orderData, preview);
+            toast.success("Network unreachable — cash bill queued offline for auto-sync");
+            setOrderDetails(preview);
+            setShowPopup(true);
+            clearAll();
+            return;
+          } catch {
+            // fall through to error toast
+          }
         }
       }
       if (savedData?.orderId) {
         await deleteOrderOnFailure(savedData.orderId);
       }
-      toast.error(error.response?.data?.message || "Order processing failed");
+      toast.error(error.response?.data?.message
+        || (paymentMode === "cash"
+          ? "Could not reach the billing server. Retry when the connection is restored."
+          : "UPI payment could not reach the billing server. No payment was taken; reconnect and retry."));
     } finally {
       setIsProcessing(false);
     }

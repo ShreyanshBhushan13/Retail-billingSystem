@@ -41,7 +41,8 @@ const Login = () => {
   const otpRequestInFlight = useRef(false);
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
     || "513011234475-nhmotofb0lbdevp89ietge86nectnr8d.apps.googleusercontent.com";
-  const [loginData, setLoginData] = useState({ email: "", password: "" });
+  const [loginData, setLoginData] = useState({ email: "", password: "", storeCode: "" });
+  const [showStoreCode, setShowStoreCode] = useState(false);
   const [otpData, setOtpData] = useState(() => ({ email: location.state?.email || "", code: "", newPassword: "" }));
   const [otpSent, setOtpSent] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -111,11 +112,18 @@ const Login = () => {
     event.preventDefault();
     setBusy(true);
     try {
-      const response = await login({ ...loginData, email: loginData.email.trim() });
+      const response = await login({
+        email: loginData.email.trim(),
+        password: loginData.password,
+        ...(loginData.storeCode.trim() ? { storeCode: loginData.storeCode.trim().toUpperCase() } : {}),
+      });
       toast.success(t("auth_login_success"));
       saveLogin(response.data);
     } catch (error) {
-      const message = error.response?.data?.message;
+      const message = error.response?.data?.message || error.response?.data?.detail;
+      if (message && /store code/i.test(message)) {
+        setShowStoreCode(true);
+      }
       if (!error.response) toast.error("Could not reach the billing server. Try again when it is online.", { id: "login-error" });
       else if (error.response.status === 401) toast.error(t("auth_login_error"), { id: "login-error" });
       else toast.error(message || "Sign-in failed. Please try again.", { id: "login-error" });
@@ -267,6 +275,19 @@ const Login = () => {
                   </Link>
                 </div>
               </div>
+              {showStoreCode && (
+                <div className="mb-3">
+                  <label htmlFor="login-store-code" className="form-label small fw-semibold text-secondary mb-1">Store Code</label>
+                  <input
+                    id="login-store-code"
+                    type="text"
+                    className="form-control text-uppercase"
+                    placeholder="e.g. STR-XXXXXX"
+                    value={loginData.storeCode}
+                    onChange={(event) => setLoginData((current) => ({ ...current, storeCode: event.target.value.toUpperCase() }))}
+                  />
+                </div>
+              )}
               <div className="d-grid"><button type="submit" className="btn auth-submit-btn" disabled={busy}>{busy ? t("common_loading") : t("auth_signin")}</button></div>
             </form>
             <div className="auth-social-divider d-flex align-items-center gap-2 my-2"><hr className="flex-grow-1" /><span className="small text-muted">{tx("or")}</span><hr className="flex-grow-1" /></div>

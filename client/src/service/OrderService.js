@@ -32,6 +32,10 @@ export const createOrder = async (order) => {
   return await apiClient.post("/orders", order);
 };
 
+export const reconcileOfflinePayment = async (order, paymentReference) => {
+  return await apiClient.post("/orders/offline-reconcile", { order, paymentReference });
+};
+
 export const sendOrderReceipt = async (orderId) => {
   return await apiClient.post(`/orders/${encodeURIComponent(orderId)}/email-receipt`);
 };

@@ -21,4 +21,10 @@ public class OrderItemLotAllocationEntity {
 
     @Column(nullable = false)
     private Integer quantity;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "order_item_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private OrderItemEntity orderItem;
 }

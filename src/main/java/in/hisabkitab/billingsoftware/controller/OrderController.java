@@ -30,6 +30,18 @@ public class OrderController {
         return orderService.createOrder(request);
     }
 
+    @PostMapping("/offline-reconcile")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderResponse reconcileOfflinePayment(@RequestBody OfflinePaymentReconciliationRequest request) {
+        return orderService.reconcileOfflinePayment(request.getOrder(), request.getPaymentReference());
+    }
+
+    @lombok.Data
+    public static class OfflinePaymentReconciliationRequest {
+        private OrderRequest order;
+        private String paymentReference;
+    }
+
     @DeleteMapping("/{orderId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteOrder(@PathVariable String orderId) {
