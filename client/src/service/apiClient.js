@@ -3,6 +3,7 @@ import { AppConstants } from "../util/constants";
 
 const apiClient = axios.create({
   baseURL: AppConstants.API_BASE_URL,
+  timeout: 45000,
 });
 
 apiClient.interceptors.request.use((config) => {
