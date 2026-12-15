@@ -70,7 +70,8 @@
   flex-direction: column;
   min-width: 300px;
   padding: 12px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .right-column.is-resizing-checkout {
@@ -171,10 +172,10 @@
 .cart-summary-container {
   display: flex;
   flex: 1 1 0;
-  min-height: 220px;
+  min-height: 175px;
   min-width: 0;
   max-height: none;
-  padding-top: 8px;
+  padding-top: 6px;
   overflow: hidden;
   border-top: 1px solid #ccc;
 }
@@ -199,7 +200,7 @@
 
 .pos-payment-actions {
   flex: 0 0 auto;
-  padding: 8px 4px 2px;
+  padding: 6px 4px 2px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
   background: #2c3335;
   box-shadow: 0 -8px 16px rgba(20, 25, 28, 0.18);
@@ -210,7 +211,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 7px;
+  margin-bottom: 5px;
   color: #ffc107;
   font-size: 0.92rem;
   font-weight: 700;
@@ -225,7 +226,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 7px;
+  margin-bottom: 5px;
 }
 
 .pos-cash-received-row span {

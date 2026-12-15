@@ -40,7 +40,7 @@ public class RazorpayServiceImpl implements RazorpayService {
 
         if (razorpayKeyId == null || razorpayKeyId.isBlank()
                 || razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
-            throw new BusinessException("Razorpay credentials are not configured for this environment");
+            throw new BusinessException("Online UPI payment is temporarily unavailable. Please use Cash or try again shortly.");
         }
 
         RazorpayClient razorpayClient = new RazorpayClient(razorpayKeyId, razorpayKeySecret);

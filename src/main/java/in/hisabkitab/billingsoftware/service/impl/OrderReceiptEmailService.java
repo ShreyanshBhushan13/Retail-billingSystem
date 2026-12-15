@@ -58,7 +58,7 @@ public class OrderReceiptEmailService {
 
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
-            throw new BusinessException("Receipt email is unavailable because SMTP is not configured");
+            throw new BusinessException("Receipt email is temporarily unavailable. You can print the receipt or retry shortly.");
         }
 
         var store = storeSettingsService.getSettingsForStore(storeId);
@@ -91,7 +91,7 @@ public class OrderReceiptEmailService {
                             .replaceAll("(?i)(password|secret|authorization)\\s*[:=]\\s*\\S+", "$1=[redacted]");
             log.error("Could not send receipt email for order {} ({}): {}", order.getOrderId(),
                     rootCause.getClass().getSimpleName(), diagnostic);
-            throw new BusinessException("Bill completed, but its receipt email could not be sent. Check SMTP and retry.");
+            throw new BusinessException("Bill completed, but the receipt email could not be sent right now. Tap 'Retry email' to try again.");
         }
     }
 

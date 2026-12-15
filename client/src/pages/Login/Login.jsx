@@ -24,11 +24,11 @@ const authRequestErrorMessage = (error, fallback) => {
   const serverMessage = error.response?.data?.message || error.response?.data?.detail;
   if (serverMessage) return serverMessage;
   if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
-    return "Email delivery timed out. Check the SMTP settings and try again.";
+    return "Email delivery timed out. Please try again in a moment.";
   }
-  if (!error.response) return "Could not reach the billing server. Check that it is running, then try again.";
-  if (error.response.status === 401) return "The request was rejected (401). Restart the billing server and try again.";
-  return `${fallback} (HTTP ${error.response.status}). Check the billing server logs.`;
+  if (!error.response) return "Unable to reach the server right now. Please check your connection and try again.";
+  if (error.response.status === 401) return "Your session could not be verified. Please try signing in again.";
+  return `${fallback}. Please try again.`;
 };
 
 const Login = () => {
@@ -87,10 +87,10 @@ const Login = () => {
               const status = error.response?.status;
               const message = error.response?.data?.message;
               if (message) toast.error(message);
-              else if (!error.response) toast.error("Could not reach the billing server. Check that it is running.");
+              else if (!error.response) toast.error("Unable to reach the server right now. Please try again.");
               else if (status === 404) toast.error("No admin account found. Register the store first.");
-              else if (status === 401) toast.error("Google credential was rejected. Check that frontend and backend use the same OAuth client ID.");
-              else toast.error(`Google sign-in failed (${status}). Check the billing server response.`);
+              else if (status === 401) toast.error("Google sign-in could not be verified. Please try again.");
+              else toast.error("Google sign-in failed. Please try again.");
             } finally {
               setBusy(false);
             }
