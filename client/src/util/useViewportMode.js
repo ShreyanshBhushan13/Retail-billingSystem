@@ -1,33 +1,46 @@
 import { useEffect, useState } from "react";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767.98px)";
+const TABLET_MEDIA_QUERY = "(min-width: 768px) and (max-width: 1024.98px)";
 
-const getMatches = () => {
+const detectDeviceMode = () => {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return false;
+    return "desktop";
   }
-  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+  if (window.matchMedia(MOBILE_MEDIA_QUERY).matches) return "mobile";
+  if (window.matchMedia(TABLET_MEDIA_QUERY).matches) return "tablet";
+  return "desktop";
 };
 
 export function useViewportMode() {
-  const [isMobile, setIsMobile] = useState(getMatches);
+  const [device, setDevice] = useState(detectDeviceMode);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return undefined;
     }
-    const media = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const syncMode = (matches) => {
-      setIsMobile(matches);
+    const mobileQuery = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const tabletQuery = window.matchMedia(TABLET_MEDIA_QUERY);
+    const syncMode = () => {
+      const next = detectDeviceMode();
+      setDevice(next);
       if (typeof document !== "undefined") {
-        document.documentElement.dataset.device = matches ? "mobile" : "desktop";
+        document.documentElement.dataset.device = next;
       }
     };
-    syncMode(media.matches);
-    const onChange = (event) => syncMode(event.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
+    syncMode();
+    mobileQuery.addEventListener("change", syncMode);
+    tabletQuery.addEventListener("change", syncMode);
+    return () => {
+      mobileQuery.removeEventListener("change", syncMode);
+      tabletQuery.removeEventListener("change", syncMode);
+    };
   }, []);
 
-  return { isMobile };
+  return {
+    device,
+    isMobile: device === "mobile",
+    isTablet: device === "tablet",
+    isDesktop: device === "desktop",
+  };
 }

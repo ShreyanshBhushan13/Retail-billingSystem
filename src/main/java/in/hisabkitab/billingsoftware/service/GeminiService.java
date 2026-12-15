@@ -214,8 +214,12 @@ public class GeminiService {
         }
 
         List<String> endpoints = candidateEndpoints();
+        long deadlineMs = System.currentTimeMillis() + 10_000L;
 
         for (int i = 0; i < endpoints.size(); i++) {
+            if (i > 0 && System.currentTimeMillis() >= deadlineMs) {
+                break;
+            }
             String endpoint = endpoints.get(i);
             try {
                 String rawResponse = restClient.post()

@@ -11,8 +11,8 @@ public class RestClientConfig {
     @Bean
     public RestClient geminiRestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(10_000);
-        factory.setReadTimeout(30_000);
+        factory.setConnectTimeout(4_000);
+        factory.setReadTimeout(8_000);
         return RestClient.builder()
                 .requestFactory(factory)
                 .build();

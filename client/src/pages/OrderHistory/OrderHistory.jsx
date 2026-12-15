@@ -5,6 +5,7 @@ import { fetchGstReport, latestOrder, refundOrder, sendOrderReceipt, summarizeOr
 import { fetchCustomerLedger } from "../../service/CustomerService";
 import ReceiptPopup from "../../components/ReceiptPopup/ReceiptPopup";
 import ShiftDrawerModal from "../../components/ShiftDrawerModal/ShiftDrawerModal";
+import { useViewportMode } from "../../util/useViewportMode";
 import { formatInrExact } from "../../util/formatCurrency";
 import toast from "react-hot-toast";
 
@@ -51,6 +52,7 @@ const OrderHistory = () => {
   const [gstReport, setGstReport] = useState(null);
   const [gstLoading, setGstLoading] = useState(false);
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const { isMobile } = useViewportMode();
 
   const handleEmailReceipt = async () => {
     if (!selectedReceipt?.orderId) return;
@@ -494,6 +496,70 @@ const OrderHistory = () => {
 
       {!loading && orders.length > 0 && (
         <>
+          {isMobile ? (
+            <div className="order-mobile-cards">
+              {orders.map((order) => {
+                const status = order.paymentDetails?.status || "PENDING";
+                return (
+                  <article key={order.orderId} className="order-mobile-card">
+                    <div className="order-mobile-card-top">
+                      <div>
+                        <div className="small text-secondary">{order.orderId}</div>
+                        {order.phoneNumber ? (
+                          <button
+                            type="button"
+                            className="btn btn-link p-0 text-start text-info text-decoration-none fw-semibold"
+                            onClick={() => openCustomerLedger(order)}
+                          >
+                            {order.customerName} <small className="text-secondary">({order.phoneNumber})</small>
+                          </button>
+                        ) : (
+                          <div className="fw-semibold text-light">{order.customerName}</div>
+                        )}
+                      </div>
+                      <span
+                        className={`badge ${
+                          status === "COMPLETED"
+                            ? "bg-success"
+                            : status === "REFUNDED"
+                            ? "bg-secondary"
+                            : status === "FAILED"
+                            ? "bg-danger"
+                            : "bg-warning text-dark"
+                        }`}
+                      >
+                        {status}
+                      </span>
+                    </div>
+                    <div className="small text-light text-opacity-75">{formatItems(order.items)}</div>
+                    <div className="order-mobile-card-meta">
+                      <strong className="text-warning">{formatInrExact(order.grandTotal)}</strong>
+                      <span>{order.paymentMethod} · {formatDate(order.createdAt)}</span>
+                    </div>
+                    <div className="order-mobile-card-actions">
+                      <button
+                        className="btn btn-outline-warning btn-sm"
+                        onClick={() => {
+                          setReceiptEmailStatus("idle");
+                          setSelectedReceipt(order);
+                        }}
+                      >
+                        <i className="bi bi-receipt me-1"></i>Receipt
+                      </button>
+                      {status === "COMPLETED" && (
+                        <button
+                          className="btn btn-outline-danger btn-sm"
+                          onClick={() => openRefundModal(order)}
+                        >
+                          Refund
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
           <div className="table-responsive">
             <table className="table table-dark table-striped table-hover align-middle">
               <thead>
@@ -600,6 +666,7 @@ const OrderHistory = () => {
               </tbody>
             </table>
           </div>
+          )}
 
           {hasMoreOrders && (
             <div className="d-flex justify-content-center mt-3">
