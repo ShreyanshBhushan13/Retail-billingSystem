@@ -1,0 +1,19 @@
+.chart-selection-hint { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: #93a4b3; font-size: 0.72rem; }
+.chart-point-hit-area { fill: rgba(255, 255, 255, 0.001); cursor: pointer; outline: none; }
+.chart-point-hit-area:focus-visible { stroke: #fff; stroke-width: 2px; }
+.chart-point-hit-area.selected { fill: rgba(255, 255, 255, 0.18); stroke: #fff; stroke-width: 1.4px; }
+.chart-point-visible { pointer-events: none; }
+.chart-point-detail { position: relative; display: grid; grid-template-columns: 1.2fr repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; padding: 12px 42px 12px 14px; border: 1px solid rgba(103, 205, 233, 0.24); border-radius: 12px; background: linear-gradient(110deg, rgba(11, 77, 96, 0.24), rgba(23, 31, 40, 0.94)); }
+.chart-point-date, .chart-point-value { display: grid; align-content: center; gap: 4px; min-width: 0; }
+.chart-point-date span, .chart-point-value span { color: #9baaba; font-size: 0.68rem; }
+.chart-point-date strong, .chart-point-value strong { color: #f4f7fa; font-size: 0.84rem; overflow-wrap: anywhere; }
+.chart-point-date strong { color: #82dff3; }
+.chart-point-value.actual strong { color: #fbbf24; }
+.chart-point-value.predicted strong { color: #38bdf8; }
+.chart-point-value.difference strong { color: #fff; }
+.chart-point-clear { position: absolute; top: 8px; right: 8px; display: grid; width: 26px; height: 26px; place-items: center; border: 0; border-radius: 7px; color: #9baaba; background: transparent; font-size: 0.72rem; }
+.chart-point-clear:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+
+@media (max-width: 650px) {
+  .chart-point-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
