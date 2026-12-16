@@ -6,6 +6,16 @@ A full-stack, multi-store **Retail Billing & POS SaaS Application** built with *
 - **Frontend (Vercel):** https://hisabkitab-pos.vercel.app
 - **Backend API (Render):** https://hisabkitab-backend-pwgj.onrender.com *(free-tier instance may take ~30–50s to wake up on first request)*
 - **Database:** Managed MySQL-compatible **TiDB Cloud** (`billing_app`)
+- **Quick Try:** Open https://hisabkitab-pos.vercel.app and click **Continue with Google** or **Register your store** to create an isolated tenant store in seconds (or sign in with any cashier account created in **Manage → Users**).
+
+## Screenshots (Desktop, Tablet & Phone)
+| Desktop POS Checkout (`1440×900`) | ML Demand Forecast (`1440×900`) |
+| --- | --- |
+| ![Desktop POS Checkout](docs/screenshots/pos-desktop.png) | ![ML Demand Forecast](docs/screenshots/forecast-desktop.png) |
+
+| Tablet Orders View (`834×1024`) | Mobile Phone POS (`390×844`) |
+| --- | --- |
+| ![Tablet Orders View](docs/screenshots/orders-tablet.png) | ![Mobile Phone POS](docs/screenshots/pos-mobile.png) |
 
 ## Tech Stack & Frameworks
 | Layer | Technology |
@@ -29,6 +39,22 @@ flowchart LR
   R --> P["Razorpay UPI Checkout & Webhooks"]
   R --> M["Gmail HTTPS Relay / SMTP (OTP & Receipts)"]
 ```
+
+## Engineering Walkthroughs
+- **Concurrent Checkout & Pessimistic Stock Locking:** `OrderServiceImpl.createOrder` executes inside `@Transactional` and acquires a row-level lock via `ItemRepository.findByItemIdAndStoreIdForUpdate` (`@Lock(LockModeType.PESSIMISTIC_WRITE)`), serializing competing counter checkouts on the same SKU so stock never goes negative under concurrent sales (`ConcurrentSaleIntegrationTest`).
+- **FEFO Lot Allocation:** `InventoryLotService.allocateFefo` deducts sold quantities from the earliest-expiring active batch lots first and persists `OrderItemLotAllocationEntity` (`V13__inventory_lots_and_sale_allocations.sql`), preserving exact batch traceability across sales, refunds, and inter-store transfers.
+- **Multi-Store Tenant Isolation:** `JwtRequestFilter` extracts `storeId` and validates `authVersion` from the bearer JWT, binds `StoreContext.setStoreId(storeId)` for the request lifecycle (cleared in `finally`), and scopes all catalog, order, customer, promo, and audit queries to that tenant (`MultiStoreIsolationIntegrationTest`).
+- **Offline Sync with Idempotency:** Cash bills created offline are queued in IndexedDB (`offlinePosDb.js`) with a stable `clientOrderRef` (`offlineSync.js`). On reconnect, `OrderServiceImpl.createOrder` checks `orderEntityRepository.findByStoreIdAndClientOrderRef(storeId, clientOrderRef)` and returns the existing order if already recorded, making sync retries idempotent.
+
+## ML Demand Forecasting Evaluation
+- **Models Compared:** Pure-Java **Ridge Regression** (`lag1`, `lag7`, `rollingMean7`, `rollingMean14`, cyclic weekday `sin`/`cos`, and `isWeekend`, L2-regularized via normal equations) evaluated against **Holt's Double Exponential Smoothing + Day-of-Week Seasonality** as the baseline (`ForecastService.buildRevenueForecastSeries`).
+- **Backtest Protocol & Metrics:** Walk-forward 1-day-ahead evaluation over the **last 14 completed calendar days** of each store's **90-day history** (excluding today's partial in-progress day). Both models report `MAE` (`maeRupees`) and `WAPE Accuracy %` (`accuracyPercent`); the lower-MAE model is automatically selected for the 7-day forecast (`ForecastAndSegmentationTest`).
+- **Observed Live Evaluation (`FreshMart`, 90-day store history):** `Next 7d Forecast: ₹13.87 Lakh` (`₹13,87,422.90`, `29 units` expected demand, `4` reorder suggestions) with `Avg daily forecast error: ₹2.96 Lakh` over the 14-day backtest window.
+
+## Deployment Limitations (Free-Tier Hosting)
+- **Cold Starts:** The Render free web service sleeps after ~15 minutes of inactivity; the first request can take **30–50 seconds** to wake up (the `/login` screen displays a *"Waking up server..."* indicator during cold starts).
+- **Upload Persistence:** Local `/uploads/` files inside Render's free container are **ephemeral** across container restarts/redeploys unless backed by external object storage (AWS S3 config is wired in `application.properties` via `AWS_*` variables).
+- **Email Delivery:** Render free tier blocks outbound SMTP ports (`25`, `465`, `587`), so live cloud deployments use **Gmail HTTPS Relay** (`GMAIL_WEBHOOK_URL`, port `443`) while local runs use standard **SMTP**.
 
 ---
 
