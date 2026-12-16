@@ -42,3 +42,7 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: GMAIL_WEBHOOK_URL
+        sync: false
+      - key: GMAIL_WEBHOOK_SECRET
+        sync: false

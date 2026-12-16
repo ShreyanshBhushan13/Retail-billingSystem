@@ -24,15 +24,17 @@ public class EmailOtpDeliveryService {
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final EmailOtpRepository otpRepository;
     private final PlatformTransactionManager transactionManager;
+    private final GmailWebhookRelayService gmailWebhookRelayService;
 
     @Value("${app.mail.from:}")
     private String fromAddress;
 
     public void deliver(String email, String purpose, String code) {
         try {
+            boolean webhookConfigured = gmailWebhookRelayService != null && gmailWebhookRelayService.isConfigured();
             JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-            if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
-                throw new IllegalStateException("SMTP sender is not configured");
+            if (!webhookConfigured && (mailSender == null || fromAddress == null || fromAddress.isBlank())) {
+                throw new IllegalStateException("Email sender is not configured");
             }
 
             boolean passwordReset = "RESET_PASSWORD".equals(purpose);
@@ -79,6 +81,11 @@ public class EmailOtpDeliveryService {
                     .replace("{{instruction}}", instruction)
                     .replace("{{code}}", code);
 
+            if (webhookConfigured) {
+                gmailWebhookRelayService.sendEmail(email, subject, plainText, htmlText);
+                log.info("Sent {} verification code email through Gmail HTTPS relay", purpose);
+                return;
+            }
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(fromAddress, "HisabKitab");

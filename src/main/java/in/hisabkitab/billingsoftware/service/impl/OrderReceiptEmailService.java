@@ -38,6 +38,7 @@ public class OrderReceiptEmailService {
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final OrderEntityRepository orderRepository;
     private final StoreSettingsService storeSettingsService;
+    private final GmailWebhookRelayService gmailWebhookRelayService;
 
     @Value("${app.mail.from:}")
     private String fromAddress;
@@ -56,8 +57,9 @@ public class OrderReceiptEmailService {
             throw new BusinessException("The receipt will be emailed after payment is complete");
         }
 
+        boolean webhookConfigured = gmailWebhookRelayService != null && gmailWebhookRelayService.isConfigured();
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
+        if (!webhookConfigured && (mailSender == null || fromAddress == null || fromAddress.isBlank())) {
             throw new BusinessException("Receipt email is temporarily unavailable. You can print the receipt or retry shortly.");
         }
 
@@ -69,6 +71,11 @@ public class OrderReceiptEmailService {
         String htmlText = buildHtml(order, store, shopName);
 
         try {
+            if (webhookConfigured) {
+                gmailWebhookRelayService.sendEmail(recipient, subject, plainText, htmlText);
+                log.info("Sent receipt email for order {} via Gmail HTTPS relay", order.getOrderId());
+                return;
+            }
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(fromAddress, "HisabKitab");

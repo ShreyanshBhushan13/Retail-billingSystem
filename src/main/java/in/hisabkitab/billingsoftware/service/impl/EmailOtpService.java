@@ -30,6 +30,8 @@ public class EmailOtpService {
     private final PasswordEncoder passwordEncoder;
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final EmailOtpDeliveryService emailOtpDeliveryService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GmailWebhookRelayService gmailWebhookRelayService;
 
     @Value("${app.mail.from:}")
     private String fromAddress;
@@ -42,7 +44,8 @@ public class EmailOtpService {
         }
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         boolean smtpConfigured = mailSender != null && fromAddress != null && !fromAddress.isBlank();
-        if (!smtpConfigured) {
+        boolean webhookConfigured = gmailWebhookRelayService != null && gmailWebhookRelayService.isConfigured();
+        if (!smtpConfigured && !webhookConfigured) {
             throw new BusinessException("Email OTP is unavailable because email delivery is not configured.");
         }
 

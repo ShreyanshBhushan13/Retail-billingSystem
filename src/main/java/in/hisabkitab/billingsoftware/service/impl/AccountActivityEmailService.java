@@ -27,11 +27,14 @@ public class AccountActivityEmailService {
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final TaskExecutor mailExecutor;
+    private final GmailWebhookRelayService gmailWebhookRelayService;
 
     public AccountActivityEmailService(ObjectProvider<JavaMailSender> mailSenderProvider,
-                                       @Qualifier("otpMailExecutor") TaskExecutor mailExecutor) {
+                                       @Qualifier("otpMailExecutor") TaskExecutor mailExecutor,
+                                       GmailWebhookRelayService gmailWebhookRelayService) {
         this.mailSenderProvider = mailSenderProvider;
         this.mailExecutor = mailExecutor;
+        this.gmailWebhookRelayService = gmailWebhookRelayService;
     }
 
     @Value("${app.mail.from:}")
@@ -73,9 +76,10 @@ public class AccountActivityEmailService {
     private void deliver(String email, String subject, String heading, String message,
                          String storeName, String role, String securityNote) {
         try {
+            boolean webhookConfigured = gmailWebhookRelayService != null && gmailWebhookRelayService.isConfigured();
             JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-            if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
-                log.warn("Account activity email skipped: configure SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM in the local environment");
+            if (!webhookConfigured && (mailSender == null || fromAddress == null || fromAddress.isBlank())) {
+                log.warn("Account activity email skipped: configure SMTP or GMAIL_WEBHOOK_URL in the environment");
                 return;
             }
 
@@ -114,6 +118,11 @@ public class AccountActivityEmailService {
                     .replace("{{time}}", escape(activityTime))
                     .replace("{{securityNote}}", escape(securityNote));
 
+            if (webhookConfigured) {
+                gmailWebhookRelayService.sendEmail(email, subject, plainText, htmlText);
+                log.info("Sent account activity email via Gmail HTTPS relay ({})", heading);
+                return;
+            }
             MimeMessage mimeMessage = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
             helper.setFrom(fromAddress, "HisabKitab");
