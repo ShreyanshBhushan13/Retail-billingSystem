@@ -13,9 +13,9 @@ A full-stack, multi-store **Retail Billing & POS SaaS Application** built with *
 | --- | --- |
 | ![Desktop POS Checkout](docs/screenshots/pos-desktop.png) | ![ML Demand Forecast](docs/screenshots/forecast-desktop.png) |
 
-| Tablet Orders View (`834×1024`) | Mobile Phone POS (`390×844`) |
+| Orders & GST Reports View | Mobile Phone POS (`390×844`) |
 | --- | --- |
-| ![Tablet Orders View](docs/screenshots/orders-tablet.png) | ![Mobile Phone POS](docs/screenshots/pos-mobile.png) |
+| ![Orders & GST Reports View](docs/screenshots/orders-tablet.png) | ![Mobile Phone POS](docs/screenshots/pos-mobile.png) |
 
 ## Tech Stack & Frameworks
 | Layer | Technology |
