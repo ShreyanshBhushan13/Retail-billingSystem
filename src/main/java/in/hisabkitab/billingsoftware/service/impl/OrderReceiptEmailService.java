@@ -72,7 +72,13 @@ public class OrderReceiptEmailService {
 
         try {
             if (webhookConfigured) {
-                gmailWebhookRelayService.sendEmail(recipient, subject, plainText, htmlText);
+                String storeLogoUrl = store.getLogoUrl();
+                String relayHtml = htmlText;
+                if (storeLogoUrl != null && storeLogoUrl.startsWith("https://")
+                        && !storeLogoUrl.contains("localhost") && !storeLogoUrl.contains("127.0.0.1")) {
+                    relayHtml = relayHtml.replace("cid:storeLogo", storeLogoUrl);
+                }
+                gmailWebhookRelayService.sendEmail(recipient, subject, plainText, relayHtml);
                 log.info("Sent receipt email for order {} via Gmail HTTPS relay", order.getOrderId());
                 return;
             }

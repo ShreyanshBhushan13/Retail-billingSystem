@@ -24,6 +24,9 @@ public class GmailWebhookRelayService {
     @Value("${app.mail.gmail-webhook-secret:}")
     private String webhookSecret;
 
+    @Value("${app.frontend.url:https://hisabkitab-pos.vercel.app}")
+    private String frontendBaseUrl;
+
     public GmailWebhookRelayService() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(4_000);
@@ -39,12 +42,19 @@ public class GmailWebhookRelayService {
         if (!isConfigured()) {
             throw new IllegalStateException("Gmail HTTPS webhook is not configured");
         }
+        String base = (frontendBaseUrl == null || frontendBaseUrl.isBlank())
+                ? "https://hisabkitab-pos.vercel.app"
+                : frontendBaseUrl.trim().replaceAll("/+$", "");
+        String resolvedHtml = (htmlText == null ? "" : htmlText)
+                .replace("cid:hisabkitabLogo", base + "/hisabkitab-logo.png")
+                .replace("cid:storeLogo", base + "/default-store-logo.png");
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("secret", webhookSecret == null ? "" : webhookSecret.trim());
         payload.put("to", to);
         payload.put("subject", subject);
         payload.put("text", plainText == null ? "" : plainText);
-        payload.put("html", htmlText == null ? "" : htmlText);
+        payload.put("html", resolvedHtml);
         payload.put("fromName", "HisabKitab");
 
         String raw = restClient.post()
