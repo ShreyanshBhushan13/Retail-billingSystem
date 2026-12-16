@@ -10,6 +10,7 @@ import { fetchRecentCashierLogins } from "../../service/UserService";
 import { removeMyProfileImage, uploadMyProfileImage } from "../../service/AuthService";
 import toast from "react-hot-toast";
 import ChangePasswordModal from "../ChangePasswordModal/ChangePasswordModal";
+import { AppConstants } from "../../util/constants";
 import {
   countUnreadNotifications,
   DISMISSED_NOTIFICATIONS_KEY,
@@ -200,8 +201,25 @@ const Menubar = () => {
     };
 
     refreshCashierLogins();
-    const intervalId = window.setInterval(refreshCashierLogins, 10_000);
-    return () => { active = false; window.clearInterval(intervalId); };
+    let eventSource = null;
+    if (typeof window !== "undefined" && typeof window.EventSource === "function") {
+      try {
+        eventSource = new window.EventSource(
+          `${AppConstants.API_BASE_URL}/admin/events/stream?token=${encodeURIComponent(auth.token)}`
+        );
+        eventSource.addEventListener("CASHIER_LOGIN", () => {
+          if (active) refreshCashierLogins();
+        });
+      } catch {
+        // Fallback to periodic refresh below
+      }
+    }
+    const intervalId = window.setInterval(refreshCashierLogins, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      if (eventSource) eventSource.close();
+    };
   }, [auth.token, isAdmin]);
 
   return (

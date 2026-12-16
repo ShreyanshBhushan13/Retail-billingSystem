@@ -14,6 +14,7 @@ import { assets } from "../../assets/assets";
 import { renderGoogleIdentityButton } from "../../util/googleIdentity";
 import { OTP_RESEND_COOLDOWN_SECONDS, formatOtpCountdown, translateAuthScreen } from "../../i18n/authScreenTranslations";
 import OtpRequestStatus from "../../components/OtpRequestStatus/OtpRequestStatus";
+import { fetchPublicStoreSettings } from "../../service/SettingsService";
 
 const normalizeAuthIdentifier = (value) => {
   const identifier = value.trim();
@@ -50,6 +51,24 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [serverWaking, setServerWaking] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (active) setServerWaking(true);
+    }, 2500);
+    fetchPublicStoreSettings()
+      .catch(() => {})
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (active) setServerWaking(false);
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     setMode(location.pathname === "/forgot-password" ? "reset" : "login");
@@ -200,7 +219,13 @@ const Login = () => {
       <div className="auth-card">
         <div className="auth-card-accent" />
         <div className="auth-card-body">
-          <div className="d-flex justify-content-end mb-2">
+          <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
+            {serverWaking ? (
+              <span className="badge text-bg-warning text-dark d-inline-flex align-items-center gap-1" style={{ fontSize: "0.72rem" }}>
+                <span className="spinner-border spinner-border-sm" style={{ width: "0.65rem", height: "0.65rem" }} aria-hidden="true" />
+                Waking up server...
+              </span>
+            ) : <span />}
             <select className="form-select form-select-sm" style={{ width: "auto", fontSize: "0.8rem" }} value={language} onChange={(event) => setLanguage(event.target.value)} aria-label={t("language_aria")}>
               {LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.nativeLabel}</option>)}
             </select>

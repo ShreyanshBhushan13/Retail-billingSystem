@@ -14,8 +14,21 @@ A full-stack, multi-store **Retail Billing & POS SaaS Application** built with *
 | **Backend** | Java 17, Spring Boot 3.2.5, Spring Security (JWT + Google OAuth), Spring Data JPA |
 | **Database & Migrations** | MySQL / TiDB Cloud (Prod), H2 (Dev), Flyway 10 |
 | **AI & ML** | Google Gemini API, Pure-Java Ridge Regression & Holt Seasonal Forecasting, RFM + K-Means |
-| **Payments & Email** | Razorpay UPI, JavaMailSender (SMTP OTP & Sign-In Alerts) |
-| **Deployment & Tooling** | Vercel (Frontend), Render + Docker (Backend), Maven, ESLint |
+| **Real-Time & Caching** | Server-Sent Events (`SseEmitter`), Redis (`ForecastCacheService` with in-memory fallback) |
+| **Payments & Email** | Razorpay UPI, JavaMailSender (SMTP) + Gmail HTTPS Relay |
+| **Deployment & CI** | Vercel (Frontend), Render + Docker (Backend), GitHub Actions CI, Maven, ESLint |
+
+## System Architecture
+```mermaid
+flowchart LR
+  U["Shop Owner / Cashier (Phone, Tablet, Laptop)"] --> V["React 19 + Vite (Vercel)"]
+  V -->|"REST API + JWT + SSE Live Stream"| R["Spring Boot 3.2.5 (Render + Docker)"]
+  R --> T["TiDB Cloud (MySQL-compatible DB)"]
+  R --> C["Redis / In-Memory Cache (Forecasts)"]
+  R --> G["Google Gemini AI + Ridge ML Engine"]
+  R --> P["Razorpay UPI Checkout & Webhooks"]
+  R --> M["Gmail HTTPS Relay / SMTP (OTP & Receipts)"]
+```
 
 ---
 

@@ -45,10 +45,15 @@ public class JwtRequestFilter extends OncePerRequestFilter {
         try {
             if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
                 jwt = authorizationHeader.substring(7);
-
-                if (jwt.contains(".")) {
-                    email = jwtUtil.extractUsername(jwt);
+            } else if ("/admin/events/stream".equals(request.getServletPath())) {
+                String queryToken = request.getParameter("token");
+                if (queryToken != null && !queryToken.isBlank()) {
+                    jwt = queryToken.trim();
                 }
+            }
+
+            if (jwt != null && jwt.contains(".")) {
+                email = jwtUtil.extractUsername(jwt);
             }
 
             if (email != null &&

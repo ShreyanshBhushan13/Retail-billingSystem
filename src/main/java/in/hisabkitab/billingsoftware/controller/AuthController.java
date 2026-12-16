@@ -42,6 +42,8 @@ public class AuthController {
     private final GoogleIdentityService googleIdentityService;
     private final AccountActivityEmailService accountActivityEmailService;
     private final PasswordEncoder passwordEncoder;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private in.hisabkitab.billingsoftware.service.StoreEventStreamService storeEventStreamService;
 
 
     @PostMapping("/login")
@@ -83,6 +85,10 @@ public class AuthController {
             try {
                 auditLogService.logForStoreActor(storeId, "CASHIER_LOGIN", "USER", userDetails.getUsername(),
                         "Cashier signed in", userDetails.getUsername());
+                if (storeEventStreamService != null) {
+                    storeEventStreamService.publish(storeId, "CASHIER_LOGIN",
+                            java.util.Map.of("email", userDetails.getUsername(), "timestamp", java.time.Instant.now().toString()));
+                }
             } catch (RuntimeException auditFailure) {
                 log.warn("Could not record cashier login audit event for store {}", storeId, auditFailure);
             }

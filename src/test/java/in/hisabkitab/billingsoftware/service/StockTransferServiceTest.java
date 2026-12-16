@@ -117,7 +117,7 @@ class StockTransferServiceTest {
         assertEquals(3, lot.getReceivedQuantity());
         verify(itemService).receiveStock(argThat(receiptLines -> receiptLines.size() == 1
                 && receiptLines.get(0).getQuantity() == 3
-                && "B-12".equals(receiptLines.get(0).getBatchNumber())), "TRANSFER_RECEIPT", "TR-TEST-0001");
+                && "B-12".equals(receiptLines.get(0).getBatchNumber())), eq("TRANSFER_RECEIPT"), eq("TR-TEST-0001"));
     }
 
     @Test

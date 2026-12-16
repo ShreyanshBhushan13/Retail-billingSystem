@@ -25,8 +25,10 @@ public class ForecastService {
     private final ItemRepository itemRepository;
     private final GeminiService geminiService;
     private final ObjectMapper objectMapper = new ObjectMapper();
-
     private final Map<String, CachedForecast> forecastCache = new ConcurrentHashMap<>();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ForecastCacheService forecastCacheService;
 
     private record CachedForecast(Map<String, Object> data, String catalogSignature, long expiresAtMs) {}
 
@@ -47,6 +49,10 @@ public class ForecastService {
         List<ItemEntity> catalogItems = itemRepository.findActiveItemsByStoreId(storeId);
         String catalogSignature = buildCatalogSignature(catalogItems);
         long now = System.currentTimeMillis();
+        if (!forceRefresh && forecastCacheService != null) {
+            Map<String, Object> cached = forecastCacheService.get(cacheKey, catalogSignature);
+            if (cached != null) return cached;
+        }
         CachedForecast hit = forecastCache.get(cacheKey);
         if (!forceRefresh && hit != null && now < hit.expiresAtMs()
                 && Objects.equals(hit.catalogSignature(), catalogSignature)) {
@@ -253,6 +259,9 @@ public class ForecastService {
         response.put("marketBundles", marketBundles);
         response.put("marketInsights", aiMarketNarrative);
         response.put("generatedAt", LocalDateTime.now().toString());
+        if (forecastCacheService != null) {
+            forecastCacheService.put(cacheKey, catalogSignature, response);
+        }
         forecastCache.put(cacheKey, new CachedForecast(response, catalogSignature, System.currentTimeMillis() + 300_000L));
         return response;
     }
